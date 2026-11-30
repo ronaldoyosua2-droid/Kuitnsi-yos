@@ -12769,8 +12769,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     if(!$('bt-list')||(halBT()&&MODE!=='bk')){ var t0=performance.now(), rr=_rG.apply(this,arguments); jejak('Gambar ulang Bukti TF',t0); return rr; }
     simpanQ(); try{ var n=counts(), nb=document.querySelector('.nav-btn[onclick*="buktiTf"] .bt-badge'); if(nb){ nb.textContent=n.warn+n.ok; nb.style.display=(n.warn+n.ok)?'':'none'; } }catch(e){}
   };
+  // v3.51.1: buka halaman / ganti tab → tabel Buku Kas cukup digambar SEKALI di akhir (dulu 2×)
+  var BUKA=0, BUKAQ=false;
+  function bukaBungkus(f){ if(typeof f!=='function'||f._buka) return f; var g=function(){ BUKA++; try{ return f.apply(this,arguments); } finally{ BUKA--; if(BUKA===0&&BUKAQ){ BUKAQ=false; bkRender(); } } }; g._buka=1; return g; }
+  setTimeout(function(){ window.btMode=bukaBungkus(window.btMode); window.showPage=bukaBungkus(window.showPage); },0);
   var _bG=bkRender; bkRender=function(){
     if(!$('bk-list')||!(halBT()&&MODE==='bk')){ try{ bkLeCatat(); }catch(e){} simpanBK(); return; }
+    if(BUKA>0){ BUKAQ=true; simpanBK(); return; }
     var sf=this, ag=arguments; if(tundaGambar('bk','bk-list',function(){ bkRender.apply(sf,ag); })){ simpanBK(); return; } tundaSelesai('bk');
     var pos={}, y=window.scrollY; document.querySelectorAll('#bk-list .bk-card').forEach(function(c){ var w=c.querySelector('.bk-tbl-wrap'); if(w&&w.scrollLeft) pos[c.id]=w.scrollLeft; });
     var t0=performance.now(), self=this, args=arguments, r=jagaFokus('bk-list',function(){ return aman(_bG,self,args,function(){ bkRender(); }); },self,args); jejak('Gambar ulang Buku Kas',t0);
@@ -13998,12 +14003,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.51.0';
-window.APP_BUILD='2026-11-24';
-window.APP_NOTES='Plus sejak, hitung ulang SPP, kartu Bukti TF mengenali kuitansi yang sudah dibuat, cegah kuitansi dobel, Log Bug bahasa Inggris.';
-window.APP_WN={"v": "3.51.0", "new": ["\"Plus since\" field for students (Kelola Siswa → Edit): earlier school years are billed at the regular class fee, so arrears and Mode Cicilan are correct", "⚖ SPP recalculation (Rekord Siswa): choose a start month and a monthly fee; all SPP money since then is re-split, oldest month first. Old receipts are not changed", "Bukti TF cards recognize receipts already made from the form or another device: ✓ Mark done / Not this one", "Duplicate check before saving a receipt: a Possibly DUPLICATE pop-up, Cancel is the main button. In Buku Kas bulk, duplicates are skipped and marked"], "fixed": ["Log Bug no longer counts time spent reading confirmation pop-ups as a freeze", "Log Bug is now in English"]};
+window.APP_VERSION='3.51.1';
+window.APP_BUILD='2026-11-30';
+window.APP_NOTES='Rekord ikut hitung ulang SPP, buka Kuitansi Otomatis lebih cepat, cek dobel tanggal dan nominal sama.';
+window.APP_WN={"v": "3.51.1", "new": ["Duplicate check also for the same student + same receipt date + same amount, even with different SPP months: a pop-up before saving, listed in Admin → 🧾 Cek kuitansi dobel, and a ⚠ dobel tag (shows the transfer times when known)"], "fixed": ["Rekord Siswa follows the SPP recalculation: Rincian per Bulan uses the new monthly fee, with a note ⚖ recalculated from … Old receipts stay as they are", "Opening Kuitansi Otomatis is faster: the Buku Kas table is drawn once, not twice"]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.51.1','2026-11-30','Rekord Siswa (Rincian per Bulan) ikut hasil hitung ulang SPP; buka Kuitansi Otomatis lebih cepat (tabel Buku Kas digambar sekali); cek dobel: siswa + tanggal + nominal sama walau bulan berbeda (pop-up sebelum simpan, Cek kuitansi dobel, tanda ⚠)'],
   ['3.51.0','2026-11-24','Plus sejak (Kelola Siswa → Edit): tahun ajaran sebelumnya dihitung kelas reguler; ⚖ Hitung ulang SPP di Rekord Siswa: semua uang SPP sejak bulan tertentu dibagi ulang dengan tarif baru, kuitansi lama tidak diubah; kartu Bukti TF mengenali kuitansi yang sudah dibuat (Tandai selesai / Bukan ini); cegah kuitansi dobel sebelum disimpan; Log Bug bahasa Inggris dan waktu membaca pop-up tidak dihitung macet'],
   ['3.50.0','2026-11-23','🤝 Program bantuan: Pak Kim memakai tarif SPP khusus per kelas (bisa diubah, berlaku mulai bulan tertentu) — tombol Terima bantuan membuat kuitansi semua siswanya sekaligus (Dibayar oleh: Bantuan Pak Kim); Bantuan Edu: SPP normal, dana per siswa dibagi ke bulan yang belum lunas; siswa bisa ditambah / dikeluarkan mulai bulan tertentu; atur di Kelola Siswa → Program bantuan'],
   ['3.49.0','2026-11-23','Buku Kas tidak macet lagi (klik, ketik nama & nominal langsung); buka Kuitansi Otomatis lebih cepat; Ketik AI tidak berputar terus (30 detik → ↻ Coba lagi, pindah ke model ringan bila sibuk) dan lebih teliti membaca jumlah bayar; tombol 📋 Daftar Siswa berfungsi di Kuitansi Otomatis (klik nama → mengisi baris aktif); pop-up Update tersedia yang bisa diminimize; What’s new dalam bahasa Inggris (New / Fixed)'],
@@ -14726,7 +14732,12 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       if(r.no){ var a='no:'+r.no; (G[a]=G[a]||{jenis:'no',label:'Nomor kuitansi sama: '+r.no,L:[]}).L.push(r); }
       if(r.tipe==='SPP'&&typeof sppBulanRec==='function'){ var B=sppBulanRec(r); if(B.length){ var lb=sppBulanLabel(B), b='spp:'+String(r.nama||'').toLowerCase()+'|'+lb+'|'+(r.nominalBayar||0);
         (G[b]=G[b]||{jenis:'spp',label:(r.nama||'')+' · SPP '+lb+' · Rp '+Number(r.nominalBayar||0).toLocaleString('id-ID')+' dibayar 2×',L:[]}).L.push(r); } }
+      // v3.51.1: siswa + tanggal kuitansi + nominal sama (walau bulan / item berbeda)
+      if(r.tanggal&&Number(r.nominalBayar)>0){ var c='tgl:'+String(r.nama||'').toLowerCase()+'|'+r.tanggal+'|'+Number(r.nominalBayar);
+        (G[c]=G[c]||{jenis:'tgl',label:(r.nama||'')+' · '+r.tanggal.split('-').reverse().join('/')+' · Rp '+Number(r.nominalBayar).toLocaleString('id-ID')+' — tanggal & nominal sama',L:[]}).L.push(r); }
     });
+    Object.keys(G).forEach(function(k){ var g=G[k]; if(g.jenis!=='tgl'||g.L.length<2) return; var J=g.L.map(function(r){ return r.buktiTf&&r.buktiTf.jam||''; });
+      if(J.every(Boolean)&&J.filter(function(j,i){ return J.indexOf(j)===i; }).length>1) g.label+=' · jam transfer berbeda ('+J.join(', ')+') — mungkin 2 transfer'; });
     var out=[], sudah={};
     Object.keys(G).forEach(function(k){ var g=G[k]; if(g.L.length<2) return; var sig=g.L.map(kunci).sort().join(','); if(sudah[sig]) return; sudah[sig]=1; out.push(g); });
     return out;
@@ -14735,7 +14746,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   var IDX={t:0,n:-1,m:{}};
   window.kwDobelTag=function(r){
     try{ var rw=getRiwayat()||[];
-      if(Date.now()-IDX.t>1500||IDX.n!==rw.length){ var m={}; grupDobel(rw).forEach(function(g){ g.L.forEach(function(x){ (m[kunci(x)]=m[kunci(x)]||[]).push(g.jenis==='no'?'nomor kuitansi sama':'bulan SPP & nominal sama'); }); }); IDX={t:Date.now(),n:rw.length,m:m}; }
+      if(Date.now()-IDX.t>1500||IDX.n!==rw.length){ var m={}; grupDobel(rw).forEach(function(g){ g.L.forEach(function(x){ (m[kunci(x)]=m[kunci(x)]||[]).push(g.jenis==='no'?'nomor kuitansi sama':g.jenis==='tgl'?'tanggal & nominal sama':'bulan SPP & nominal sama'); }); }); IDX={t:Date.now(),n:rw.length,m:m}; }
       var a=IDX.m[kunci(r)]; return a?'<span class="kw-dob" title="Kemungkinan dobel: '+a.join(', ')+' — cek di Admin → Cek kuitansi dobel">⚠ dobel</span>':'';
     }catch(e){ return ''; } };
 
@@ -15170,11 +15181,22 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   function lbl(mi){ return BULAN[mi%12]+' '+Math.floor(mi/12); }
   function cari(nama){ return (getSiswa()||[]).find(function(s){ return s.nama===nama; }); }
   function huDari(nama){ var s=cari(nama); return s&&s.hitungUlang&&s.hitungUlang.tarif>0&&k2mi(s.hitungUlang.mulai)!=null?s.hitungUlang:null; }
-  var CACHE={};
+  var CACHE={}, _rd=window.rincianData;
   function pool(nama,hu){ var n=(getRiwayat()||[]).length, key=nama+'|'+n+'|'+hu.mulai+'|'+hu.tarif; if(CACHE[key]) return CACHE[key];
-    var m0=k2mi(hu.mulai), tot=0; try{ rincianData(nama).A.forEach(function(x){ x.L.forEach(function(a){ if(rdIdx(a.m)>=m0) tot+=Number(a.bayar)||0; }); }); }catch(e){}
+    var m0=k2mi(hu.mulai), tot=0; try{ _rd(nama).A.forEach(function(x){ x.L.forEach(function(a){ if(rdIdx(a.m)>=m0) tot+=Number(a.bayar)||0; }); }); }catch(e){}
     var full=Math.floor(tot/hu.tarif), rem=tot-full*hu.tarif, r={m0:m0,tot:tot,full:full,rem:rem}; CACHE={}; CACHE[key]=r; return r; }
   window.kwHuPool=function(nama,hu){ return pool(nama,hu||huDari(nama)); };
+  // v3.51.1: Rekord → Rincian per Bulan ikut hitung ulang
+  if(typeof _rd==='function') window.rincianData=function(nama){ var r=_rd.apply(this,arguments), hu=huDari(nama); if(!hu||!r||!r.bulan) return r;
+    var P=pool(nama,hu), m0=P.m0, d=new Date(), now=d.getFullYear()*12+d.getMonth(), B={}; r.bulan.forEach(function(b){ B[rdIdx(b.m)]=b; });
+    var akhir=Math.max(now, m0+P.full+(P.rem>0?1:0)-1); Object.keys(B).forEach(function(k){ akhir=Math.max(akhir,+k); });
+    var out=r.bulan.filter(function(b){ return rdIdx(b.m)<m0; });
+    for(var k=m0;k<=akhir&&k<m0+60;k++){ var by=k<m0+P.full?hu.tarif:(k===m0+P.full?P.rem:0), b=B[k]||{m:lbl(k),src:[],kira:false};
+      out.push({m:b.m,tagihan:hu.tarif,dibayar:by,kurang:hu.tarif-by,src:b.src||[],kira:false,belum:by===0,hu:true}); }
+    return Object.assign({},r,{bulan:out,hu:{mulai:hu.mulai,tarif:hu.tarif,tot:P.tot}}); };
+  var _rdh=window.rincianDetailHtml;
+  if(typeof _rdh==='function') window.rincianDetailHtml=function(nama){ var h=_rdh.apply(this,arguments), hu=huDari(nama); if(!hu||typeof h!=='string') return h;
+    return h.replace('② Rincian per Bulan','② Rincian per Bulan <span style="font-size:11.5px;font-weight:600;color:#7a5a00;background:#fff4d6;border-radius:8px;padding:1px 8px;margin-left:6px">⚖ dihitung ulang mulai '+lbl(k2mi(hu.mulai))+' · '+Number(hu.tarif).toLocaleString('id-ID')+'/bulan</span>'); };
   var _n=window.getSppNominalSiswa;
   if(typeof _n==='function') window.getSppNominalSiswa=function(nama,kelas,spp,tgl){ try{ var hu=huDari(nama); if(hu){ var mi=tgl?k2mi(String(tgl).slice(0,7)):null; if(mi==null){ var d=new Date(); mi=d.getFullYear()*12+d.getMonth(); } if(mi>=k2mi(hu.mulai)) return hu.tarif; } }catch(e){} return _n.apply(this,arguments); };
   var _h=window.getSppHistory;
@@ -15201,7 +15223,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">'+(hu?'<button class="btn" id="hu-hapus" style="color:#b33a3a;border-color:#f1c4c4">Batalkan hitung ulang</button>':'')+'<button class="btn" id="hu-no">Batal</button><button class="btn btn-primary" id="hu-ok">Simpan hitung ulang</button></div></div>';
     document.body.appendChild(m);
     function isi(){ var mi=+$('hu-mulai').value, t=parseInt(String($('hu-tarif').value).replace(/\D/g,''),10)||0, w=$('hu-isi'); if(!t){ w.innerHTML='<div style="margin-top:10px;color:#6b7280">Isi tarif per bulan.</div>'; return; }
-      var P=pool(s.nama,{mulai:mi2k(mi),tarif:t}), lama={}; try{ rincianData(s.nama).bulan.forEach(function(b){ lama[rdIdx(b.m)]=b; }); }catch(e){}
+      var P=pool(s.nama,{mulai:mi2k(mi),tarif:t}), lama={}; try{ _rd(s.nama).bulan.forEach(function(b){ lama[rdIdx(b.m)]=b; }); }catch(e){}
       var akhir=Math.max(mi+P.full+(P.rem>0?1:0), Object.keys(lama).map(Number).filter(function(k){ return k>=mi; }).reduce(function(a,k){ return Math.max(a,k+1); },mi+1)), rows='';
       for(var k=mi;k<akhir&&k<mi+36;k++){ var b=lama[k], dulu=b?(b.belum?'<span style="color:#b91c1c">belum</span>':b.kurang>0?'<span style="color:#b91c1c">kurang '+rp(b.kurang)+'</span>':'<span style="color:#1d7a3e">lunas'+(b.tagihan!==t?' ('+rp(b.tagihan)+')':'')+'</span>'):'—';
         var by=k<mi+P.full?t:(k===mi+P.full?P.rem:0), baru=by>=t?'<span style="color:#1d7a3e">'+rp(t)+' ✓ lunas</span>':by>0?'<span style="color:#b91c1c">'+rp(by)+' · kurang '+rp(t-by)+'</span>':'<span style="color:#b91c1c">belum · '+rp(t)+'</span>';
@@ -15236,6 +15258,9 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       (typeof itemList!=='undefined'?itemList:[]).forEach(function(it){ if(!it||it.tipe!=='SPP') return; if(it.selectedSiswa&&it.selectedSiswa.indexOf(si)<0) return; var M=bulanItem(it); if(!M.length) return;
         rw.forEach(function(r){ if(r.nama!==sw.nama||r.tipe!=='SPP') return; var B=[]; try{ B=sppBulanRec(r); }catch(e){} if(!sama(B,M)) return;
           var baru=typeof r.id==='number'&&Date.now()-r.id<2*3600e3; if(r.tanggal===tgl||baru) out.push({r:r,why:'siswa & bulan SPP sama ('+M.map(lblMi).join(', ')+')'+(baru?' · dibuat '+Math.max(1,Math.round((Date.now()-r.id)/60000))+' menit lalu':'')}); }); }); });
+    // v3.51.1: siswa + tanggal + nominal sama (walau bulan berbeda)
+    try{ if((siswaList||[]).length===1&&siswaList[0].nama&&tgl){ var tv=document.querySelector('#kw-total-bar .tb-val'), tot=tv?parseInt(String(tv.textContent).replace(/\D/g,''),10)||0:0;
+      if(tot>0) rw.forEach(function(r){ if(r.nama===siswaList[0].nama&&r.tanggal===tgl&&Number(r.nominalBayar)===tot) out.push({r:r,why:'siswa, tanggal & nominal sama'+(r.buktiTf&&r.buktiTf.jam?' (transfer jam '+r.buktiTf.jam+')':'')}); }); } }catch(e){}
     var u={}; return out.filter(function(x){ if(u[x.r.id]) return false; u[x.r.id]=1; return true; }); }
   function tanda(){ try{ return JSON.stringify([($('inp-tanggal')||{}).value,(siswaList||[]).map(function(s){ return s.nama; }),(itemList||[]).map(function(it){ return [it.tipe,it.sppDari,it.sppSampai,it.sppTahun,it.sppCicilanNominal]; })]); }catch(e){ return ''; } }
   var LOLOS={t:0,s:''};
