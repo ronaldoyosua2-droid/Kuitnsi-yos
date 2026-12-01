@@ -56,9 +56,21 @@
       return o.call(window,w,ms); }; });
   function isiMacet(en){ var a=en.startTime-5, z=en.startTime+en.duration+5;
     var L=JJ.filter(function(x){ return x.t0<z&&x.t0+x.ms>a&&x.ms>=40; }).sort(function(x,y){ return y.ms-x.ms; }).slice(0,3);
-    return L.length?' · isi: '+L.map(function(x){ return x.n+' '+Math.round(x.ms)+' ms'+(x.p?' ['+x.p+']':''); }).join(' ; '):' · isi: tidak terlacak'; }
+    var f=frameInfo(a,z);
+    return L.length?' · isi: '+L.map(function(x){ return x.n+' '+Math.round(x.ms)+' ms'+(x.p?' ['+x.p+']':''); }).join(' ; ')+(f?' · '+f:''):(f?' · '+f:' · isi: tidak terlacak'); }
+  // v3.51.2: Long Animation Frame — skrip & waktu browser menggambar (layout/paint) dalam frame yang macet
+  var LF=[]; try{ new PerformanceObserver(function(list){ list.getEntries().forEach(function(x){ LF.push(x); if(LF.length>30) LF.shift(); }); }).observe({type:'long-animation-frame',buffered:true}); }catch(e){}
+  function pendek(v){ v=String(v||''); v=v.replace(/https?:\/\/[^\s]*\//g,''); return v.length>44?v.slice(0,44)+'…':v; }
+  function frameInfo(a,z){ try{ var C=LF.filter(function(x){ return x.startTime<z&&x.startTime+x.duration>a; }); if(!C.length) return '';
+      var lf=C.sort(function(x,y){ return y.duration-x.duration; })[0], end=lf.startTime+lf.duration, out=[];
+      (lf.scripts||[]).slice().sort(function(x,y){ return y.duration-x.duration; }).slice(0,2).forEach(function(sc){ if(sc.duration<20) return;
+        out.push('script '+pendek(sc.invoker||sc.invokerType)+(sc.sourceFunctionName?' → '+pendek(sc.sourceFunctionName):'')+' '+Math.round(sc.duration)+' ms'+(sc.forcedStyleAndLayoutDuration>=10?' (forced layout '+Math.round(sc.forcedStyleAndLayoutDuration)+' ms)':'')); });
+      var sl=lf.styleAndLayoutStart>0?end-lf.styleAndLayoutStart:0, rd=lf.renderStart>0?end-lf.renderStart:0;
+      if(rd>=20) out.push('browser drawing '+Math.round(rd)+' ms'+(sl>=10?' (style/layout '+Math.round(sl)+' ms)':''));
+      var scs=(lf.scripts||[]).reduce(function(a,sc){ return a+sc.duration; },0), lain=lf.duration-scs-rd; if(lain>=50) out.push('other '+Math.round(lain)+' ms');
+      return 'frame '+Math.round(lf.duration)+' ms: '+(out.join(' ; ')||'-'); }catch(e){ return ''; } }
   // tugas berat (blokir layar > 250 ms)
-  try{ var _lt=0; new PerformanceObserver(function(list){ list.getEntries().forEach(function(en){ var _dur=en.duration-waktuDialog(en.startTime,en.startTime+en.duration); if(_dur<250||Date.now()-_lt<8000) return; if(_dur>60000||window._kwCetak||(window._kwCetakSampai&&Date.now()<window._kwCetakSampai)) return; /* v3.39: jendela cetak terbuka bukan macet */ _lt=Date.now(); var _en=en; setTimeout(function(){ kwBug('lambat','Layar macet sebentar',Math.round(_dur)+' ms · halaman '+hal()+isiMacet(_en)); },0); }); }).observe({entryTypes:['longtask']}); }catch(e){}
+  try{ var _lt=0; new PerformanceObserver(function(list){ list.getEntries().forEach(function(en){ var _dur=en.duration-waktuDialog(en.startTime,en.startTime+en.duration); if(_dur<250||Date.now()-_lt<8000) return; if(_dur>60000||window._kwCetak||(window._kwCetakSampai&&Date.now()<window._kwCetakSampai)) return; /* v3.39: jendela cetak terbuka bukan macet */ _lt=Date.now(); var _en=en, _hal=hal(); setTimeout(function(){ kwBug('lambat','Layar macet sebentar',Math.round(_dur)+' ms · halaman '+_hal+isiMacet(_en)); },1200); }); }).observe({entryTypes:['longtask']}); }catch(e){}
   // fetch: catat gagal sync / AI (tanpa isi, tanpa key/token)
   if(window.fetch){ var _f=window.fetch; window.fetch=function(u,o){ var url=String(u&&u.url||u||''), host=(url.match(/^https?:\/\/([^\/?#]+)/)||[])[1]||'', jenis=/script\.google/.test(host)?'sync':/generativelanguage/.test(host)?'ai':''; var t0=Date.now();
     var aksi=''; if(jenis==='sync'){ try{ aksi=(url.match(/[?&]action=(\w+)/)||[])[1]||''; if(!aksi&&o&&typeof o.body==='string'){ var mm=o.body.match(/"action"\s*:\s*"(\w+)"/); aksi=mm?mm[1]:''; } }catch(e){}
@@ -66,7 +78,7 @@
     var p=_f.apply(this,arguments); if(!jenis) return p;
     return p.then(function(r){ if(!r.ok&&r.type!=='opaque'&&r.status!==0) kwBug(jenis,(jenis==='ai'?'AI menolak / sibuk':'Sync / Drive gagal'),(aksi?aksi+' · ':'')+'HTTP '+r.status+' · '+(Date.now()-t0)+' ms'); return r; },function(err){ kwBug(jenis,(jenis==='ai'?'AI tidak terjangkau':'Sync / Drive tidak terjangkau'),(aksi?aksi+' · ':'')+(err&&err.message||'jaringan')+' · '+(Date.now()-t0)+' ms'); throw err; }); }; }
   // bagian lambat: bungkus fungsi utama (> 500 ms dicatat)
-  var NAMA_FN={showPage:'Buka halaman',switchTab:'Buka tab Admin',buatKwitansi:'Buat kwitansi',renderAdminSiswa:'Tampilkan Kelola Siswa',renderRekordSiswa:'Tampilkan Rekord Siswa',renderTunggakan:'Tampilkan Tunggakan',generateTagihan:'Generate Tagihan',renderRiwayat:'Tampilkan Riwayat',bkHitungUlang:'Hitung ulang Buku Kas'};
+  var NAMA_FN={showPage:'Buka halaman',switchTab:'Buka tab Admin',buatKwitansi:'Buat kwitansi',renderAdminSiswa:'Tampilkan Kelola Siswa',renderRekordSiswa:'Tampilkan Rekord Siswa',renderTunggakan:'Tampilkan Tunggakan',generateTagihan:'Generate Tagihan',renderRiwayat:'Tampilkan Riwayat',bkHitungUlang:'Hitung ulang Buku Kas',bukaRekordModal:'Open Rekord pop-up',renderSiswaRekordModal:'Fill Rekord pop-up',openTrxModal:'Open receipt detail',buildNaikKelasList:'Show Naik Kelas',renderLogAktivitas:'Show Log Aktivitas',srmTab:'Switch Rekord tab'};
   function bungkus(){ Object.keys(NAMA_FN).forEach(function(n){ var f=window[n]; if(typeof f!=='function'||f._bug) return;
     var g=function(){ var t0=performance.now(), r=f.apply(this,arguments), t1=performance.now(), d=t1-t0-waktuDialog(t0,t1); if(d>50&&window.kwJejak) kwJejak(NAMA_FN[n]+(n==='showPage'||n==='switchTab'?' ('+arguments[0]+')':''),t0,d,''); if(d>500) kwBug('lambat',NAMA_FN[n]+(n==='showPage'||n==='switchTab'?' ('+arguments[0]+')':''),Math.round(d)+' ms · layar '+innerWidth+'×'+innerHeight); return r; };
     g._bug=1; window[n]=g; }); }
@@ -7262,7 +7274,7 @@ function rincianDetailHtml(nama,filterTipe){
   if(sppOn){ let tT=0,tD=0,tK=0;
     const rows=D.bulan.map(b=>{ tT+=b.tagihan; tD+=b.dibayar; tK+=b.kurang;
       const src=b.src.map(r=>'<a href="javascript:void 0" onclick="openTrxModal('+r.id+')" title="'+e(r.no)+'">'+e(rdNoPendek(r.no))+'</a> <span class="rd-tg">· '+e(rdTglPendek(r.tanggal).replace(/ \d{4}$/,''))+'</span>').join(' + ');
-      return '<tr class="'+(b.kurang>0?'rd-kr':'')+'"><td>'+(b.kurang>0?'<b>'+e(b.m)+'</b>':e(b.m))+'</td><td class="rd-n">'+rp(b.tagihan)+'</td><td class="rd-n">'+(b.belum?'—':rp(b.dibayar))+(b.kira?' ≈':'')+'</td><td class="rd-src">'+src+'</td><td class="rd-st '+(b.kurang>0?'k':'l')+'">'+(b.belum?'belum':b.kurang>0?rp(b.kurang):'✓')+(b.kurang>0&&rdIdx(b.m)>=0?' <button type="button" class="rd-bayar rd-noprint" onclick="kwBuatDariRekord(\''+encodeURIComponent(nama)+'\','+rdIdx(b.m)+')" title="Buat kuitansi SPP '+e(b.m)+'">Bayar</button>':'')+'</td></tr>'; }).join('');
+      return '<tr class="'+(b.kurang>0?'rd-kr':'')+'"><td>'+(b.kurang>0?'<b>'+e(b.m)+'</b>':e(b.m))+'</td><td class="rd-n">'+rp(b.tagihan)+'</td><td class="rd-n">'+(b.belum?'—':rp(b.dibayar))+(b.kira?' ≈':'')+'</td><td class="rd-src">'+src+'</td><td class="rd-st '+(b.kurang>0?'k':'l')+'">'+(b.belum?'belum':b.kurang>0?rp(b.kurang):'✓')+(b.kurang>0&&rdIdx(b.m)>=0?' <button type="button" class="rd-bayar rd-noprint" onclick="kwBuatDariRekord(\''+encodeURIComponent(nama)+'\','+rdIdx(b.m)+')" title="Buat kuitansi SPP '+e(b.m)+'">Bayar</button>':'')+(typeof window.kwRdAksi==='function'?window.kwRdAksi(nama,b):'')+'</td></tr>'; }).join('');
     kanan='<div class="rd-col"><div class="rd-h">② Rincian per Bulan</div><table class="rd-t rd-b"><tr><th>Bulan</th><th class="rd-n">Tagihan</th><th class="rd-n">Dibayar</th><th>Kuitansi · tgl bayar</th><th class="rd-n">Kurang</th></tr>'+(rows||'<tr><td colspan="5" class="rd-mut">Belum ada data SPP</td></tr>')+
       (rows?'<tr class="rd-sum"><td>Total</td><td class="rd-n">'+rp(tT)+'</td><td class="rd-n">'+rp(tD)+'</td><td></td><td class="rd-st '+(tK>0?'k':'l')+'">'+(tK>0?rp(tK):'✓')+'</td></tr>':'')+'</table><div class="rd-mut" style="margin-top:6px">Sampai bulan ini · klik nomor kuitansi untuk detail'+(D.bulan.some(b=>b.kira)?' · ≈ = kuitansi lama dibagi rata per bulan':'')+'</div></div>'; }
   return '<div class="rd-wrap"><div class="rd-col rd-kiri"><div class="rd-h">① Rincian Kuitansi</div>'+kiri+'</div>'+kanan+'</div>'; }
@@ -14003,12 +14015,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.51.1';
-window.APP_BUILD='2026-11-30';
-window.APP_NOTES='Rekord ikut hitung ulang SPP, buka Kuitansi Otomatis lebih cepat, cek dobel tanggal dan nominal sama.';
-window.APP_WN={"v": "3.51.1", "new": ["Duplicate check also for the same student + same receipt date + same amount, even with different SPP months: a pop-up before saving, listed in Admin → 🧾 Cek kuitansi dobel, and a ⚠ dobel tag (shows the transfer times when known)"], "fixed": ["Rekord Siswa follows the SPP recalculation: Rincian per Bulan uses the new monthly fee, with a note ⚖ recalculated from … Old receipts stay as they are", "Opening Kuitansi Otomatis is faster: the Buku Kas table is drawn once, not twice"]};
+window.APP_VERSION='3.51.2';
+window.APP_BUILD='2026-12-01';
+window.APP_NOTES='Ganti kuitansi per bulan sesuai hitung ulang SPP, Log Bug melacak macet di Admin.';
+window.APP_WN={"v": "3.51.2", "new": ["Rincian per Bulan: 🔁 Replace on months whose receipt does not match the SPP recalculation. Shows Before → After, admin password. Money is allocated in payment-date order, oldest month first. Number, payment date, method and amount stay the same; only SPP months and remaining amount change, with the note ⚖ replaced to match recalculation. The month then shows ✓ replaced and the receipt is marked Rev. Old version kept, backup downloaded first, logged and synced."], "fixed": ["Log Bug now traces screen freezes on the Admin page (which script or browser drawing takes the time), so the cause no longer shows not traced."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.51.2','2026-12-01','Rincian per Bulan: tombol 🔁 Ganti di bulan yang kuitansinya belum sesuai hitung ulang SPP (Dulu → Jadi, password; nomor, tanggal, metode & uang tetap; bulan & sisa ikut hitung ulang; tanda ✓ diganti & Rev, versi lama disimpan, backup); Log Bug melacak macet di halaman Admin'],
   ['3.51.1','2026-11-30','Rekord Siswa (Rincian per Bulan) ikut hasil hitung ulang SPP; buka Kuitansi Otomatis lebih cepat (tabel Buku Kas digambar sekali); cek dobel: siswa + tanggal + nominal sama walau bulan berbeda (pop-up sebelum simpan, Cek kuitansi dobel, tanda ⚠)'],
   ['3.51.0','2026-11-24','Plus sejak (Kelola Siswa → Edit): tahun ajaran sebelumnya dihitung kelas reguler; ⚖ Hitung ulang SPP di Rekord Siswa: semua uang SPP sejak bulan tertentu dibagi ulang dengan tarif baru, kuitansi lama tidak diubah; kartu Bukti TF mengenali kuitansi yang sudah dibuat (Tandai selesai / Bukan ini); cegah kuitansi dobel sebelum disimpan; Log Bug bahasa Inggris dan waktu membaca pop-up tidak dihitung macet'],
   ['3.50.0','2026-11-23','🤝 Program bantuan: Pak Kim memakai tarif SPP khusus per kelas (bisa diubah, berlaku mulai bulan tertentu) — tombol Terima bantuan membuat kuitansi semua siswanya sekaligus (Dibayar oleh: Bantuan Pak Kim); Bantuan Edu: SPP normal, dana per siswa dibagi ke bulan yang belum lunas; siswa bisa ditambah / dikeluarkan mulai bulan tertentu; atur di Kelola Siswa → Program bantuan'],
@@ -15206,6 +15219,77 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   var _s=window.getSppSisaPerBulan;
   if(typeof _s==='function') window.getSppSisaPerBulan=function(nama){ var r=_s.apply(this,arguments); var hu=huDari(nama); if(!hu||!r) return r;
     var P=pool(nama,hu), o={}; Object.keys(r).forEach(function(k){ if(rdIdx(k)<P.m0) o[k]=r[k]; }); if(P.rem>0) o[lbl(P.m0+P.full)]=hu.tarif-P.rem; return o; };
+  // ---------- v3.51.2: 🔁 ganti kuitansi per bulan sesuai hitung ulang ----------
+  var MEMO=null, GEN=0;
+  function simpanan(r,m0){ var E={}, recYear=r.tanggal?r.tanggal.substring(0,4):String(new Date().getFullYear());
+    var add=function(k,b,si){ var e=E[k]||(E[k]={k:k,bayar:0,sisa:0}); e.bayar+=Number(b)||0; e.sisa=Number(si)||0; };
+    var items=r.items&&r.items.length?r.items:[{label:r.bayarLabel||'',tagihan:r.tagihan||0,dibayar:r.nominalBayar||0,sisa:r.sisa||0}];
+    items.forEach(function(it){ if(it.tipe&&it.tipe!=='SPP') return;
+      if(it.cicilanResult&&it.cicilanResult.length){ it.cicilanResult.forEach(function(cr){ var k=rdIdx(cr.label); if(k>=m0) add(k,cr.bayar,cr.sisa); }); return; }
+      var M=[]; try{ M=rdBulanList(it,recYear).map(rdIdx); }catch(e){} if(!M.length) return; var nb=Math.round(((it.dibayar||0)+(it.potongan||0))/M.length), si=it.sisa!=null?it.sisa:(r.sisa||0);
+      M.forEach(function(k,i){ if(k>=m0) add(k,nb,i===M.length-1?si:0); }); });
+    return Object.keys(E).map(function(k){ return E[k]; }).sort(function(a,b){ return a.k-b.k; }); }
+  function samaE(S,T){ if(S.length!==T.length) return false; for(var i=0;i<S.length;i++){ if(S[i].k!==T[i].k||Math.abs(S[i].bayar-T[i].bayar)>1||Math.abs(S[i].sisa-T[i].sisa)>1) return false; } return true; }
+  function rencana(nama){ var hu=huDari(nama); if(!hu) return null; var n=(getRiwayat()||[]).length;
+    if(MEMO&&MEMO.nama===nama&&MEMO.n===n&&MEMO.g===GEN&&MEMO.h===hu.mulai+'|'+hu.tarif&&Date.now()-MEMO.w<1500) return MEMO.v;
+    var t=hu.tarif, m0=k2mi(hu.mulai), D=_rd(nama), c=0, out=[];
+    D.A.forEach(function(x){ var r=x.r, P=0; x.L.forEach(function(a){ if(rdIdx(a.m)>=m0) P+=Number(a.bayar)||0; }); if(P<=0) return;
+      var T=[], rem=P; while(rem>0.5){ var k=m0+Math.floor(c/t), off=c-(k-m0)*t, take=Math.min(rem,t-off); T.push({k:k,bayar:take,sisa:t-off-take,carry:off>0}); c+=take; rem-=take; }
+      var pot=(r.items&&r.items.length?r.items:[r]).some(function(it){ return (!it.tipe||it.tipe==='SPP')&&(Number(it.potongan)||0)>0; });
+      var S=simpanan(r,m0); out.push({r:r,L:x.L,T:T,S:S,ok:samaE(S,T),pot:pot}); });
+    var v={hu:hu,m0:m0,t:t,list:out}; MEMO={nama:nama,n:n,g:GEN,h:hu.mulai+'|'+hu.tarif,w:Date.now(),v:v}; return v; }
+  function kena(P,k){ return P.list.filter(function(x){ return x.T.some(function(e){ return e.k===k; })||x.S.some(function(e){ return e.k===k; }); }); }
+  window.kwHuRencana=rencana;
+  window.kwRdAksi=function(nama,b){ try{ if(!b||!b.hu) return ''; var P=rencana(nama); if(!P) return ''; var k=rdIdx(b.m), R=kena(P,k); if(!R.length) return '';
+      var need=R.filter(function(x){ return !x.ok&&!x.pot; });
+      if(need.length) return ' <button type="button" class="rd-bayar rd-noprint hu-gt" onclick="kwHuGanti(\''+encodeURIComponent(nama)+'\','+k+')" title="Isi kuitansi bulan ini belum sesuai hitung ulang — ganti">🔁 Ganti</button>';
+      if(R.some(function(x){ return !x.ok&&x.pot; })) return ' <span class="rd-mut" title="Kuitansi dengan potongan — ganti manual">⚠ potongan</span>';
+      if(R.some(function(x){ return x.r.huRev&&x.r.huRev.length; })) return ' <span class="hu-okb">✓ diganti</span>';
+    }catch(e){} return ''; };
+  function teksJadi(x){ var T=x.T, z=T[T.length-1]; return T.map(function(e){ return lbl(e.k)+' '+rp(e.bayar).replace('Rp ','')+(e.carry&&e.sisa===0?' (pelunasan)':''); }).join(' + ')+(z.sisa>0?' <span style="color:#b91c1c">(kurang '+rp(z.sisa).replace('Rp ','')+')</span>':' <span style="color:#1d7a3e">· lunas</span>'); }
+  function teksDulu(r){ var si=r.sisa!=null?Number(r.sisa)||0:(r.items||[]).reduce(function(a,it){ return a+(Number(it.sisa)||0); },0); return esc(r.bayarLabel||r.label||'SPP')+(si>0?' · <span style="color:#b91c1c">sisa '+rp(si).replace('Rp ','')+'</span>':' · Lunas'); }
+  function labelCr(cr){ var a=cr[0].label, z=cr[cr.length-1].label; if(a===z) return 'SPP '+a; var ya=a.split(' ')[1], yz=z.split(' ')[1];
+    return 'SPP '+(ya===yz?a.split(' ')[0]:a)+' - '+z+' ('+cr.length+'x)'; }
+  function backup(){ try{ var d=new Date(), data={dibuat:d.toISOString(),alasan:'sebelum ganti kuitansi (hitung ulang)',riwayat:getRiwayat(),siswa:getSiswa()};
+      var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})); a.download='Backup sebelum ganti kuitansi_'+String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear()+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'.json';
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500); }catch(e){} }
+  function terapkan(nama,P,list,k){ var RW=getRiwayat()||[], now=new Date(), tglS=String(now.getDate()).padStart(2,'0')+'/'+String(now.getMonth()+1).padStart(2,'0')+'/'+now.getFullYear(), nos=[];
+    var note='⚖ diganti sesuai hitung ulang '+P.t.toLocaleString('id-ID')+'/bulan · '+tglS;
+    list.forEach(function(x){ var r=RW.find(function(q){ return q.id===x.r.id; }); if(!r) return;
+      var lama=JSON.parse(JSON.stringify({items:r.items||null,bayarLabel:r.bayarLabel||'',sisa:r.sisa||0,totalSisa:r.totalSisa||0,tagihan:r.tagihan||0,catatan:r.catatan||null}));
+      var pre=x.L.filter(function(a){ return rdIdx(a.m)<P.m0; }).map(function(a){ return {label:a.m,bayar:a.bayar,sisa:a.kurang||0,sisaCarryover:false}; });
+      var cr=pre.concat(x.T.map(function(e){ return {label:lbl(e.k),bayar:e.bayar,sisa:e.sisa,sisaCarryover:e.carry}; }));
+      var items=r.items&&r.items.length?r.items.slice():[{tipe:'SPP',label:r.bayarLabel||'',tagihan:r.tagihan||0,dibayar:r.nominalBayar||0,sisa:r.sisa||0,diskonPct:0,diskonAmt:0,qty:1}];
+      var si=[]; items.forEach(function(it,i){ if(!it.tipe||it.tipe==='SPP') si.push(i); }); if(!si.length) return;
+      var dib=si.reduce(function(a,i){ return a+(Number(items[i].dibayar)||0); },0);
+      var first=Object.assign({},items[si[0]],{tipe:'SPP',label:labelCr(cr),tagihan:cr.reduce(function(a,e){ return a+e.bayar+e.sisa; },0),dibayar:dib,sisa:cr[cr.length-1].sisa,qty:1,cicilanResult:cr});
+      items=items.filter(function(it,i){ return si.indexOf(i)<0; }); items.splice(si[0],0,first);
+      r.items=items; r.bayarLabel=items.map(function(it){ return it.label; }).join(' + '); r.sisa=r.totalSisa=items.reduce(function(a,it){ return a+(Number(it.sisa)||0); },0);
+      var cat=String(r.catatan||'').split(' | ').filter(function(c){ return c&&c.indexOf('⚖ diganti sesuai hitung ulang')!==0; }); cat.push(note); r.catatan=cat.join(' | ');
+      r.huRev=(r.huRev||[]).concat([{n:(r.huRev||[]).length+1,w:now.toISOString(),mulai:P.hu.mulai,tarif:P.t,lama:lama}]); r.updatedAt=now.toISOString(); nos.push(r.no); });
+    if(!nos.length) return; setRiwayat(RW); GEN++; MEMO=null;
+    try{ addLog('edit',nama,'Kuitansi diganti sesuai hitung ulang ('+lbl(k)+'): '+nos.join(', ')); }catch(e){}
+    try{ if(typeof renderSiswaRekordModal==='function') renderSiswaRekordModal(); }catch(e){}
+    try{ ['renderRekordSiswa','renderTunggakan'].forEach(function(f){ if(typeof window[f]==='function') window[f](); }); }catch(e){} }
+  window.kwHuGanti=function(enc,k){ var nama=decodeURIComponent(enc); if(typeof kwHpLihat==='function'&&kwHpLihat()){ alert('📱 Mode lihat saja — ganti kuitansi dilakukan dari laptop.'); return; } GEN++; var P=rencana(nama); if(!P) return; var list=kena(P,k).filter(function(x){ return !x.ok&&!x.pot; }); if(!list.length) return;
+    var m=$('hug-modal'); if(m) m.remove(); m=document.createElement('div'); m.id='hug-modal'; m.className='rk-del-bg'; m.style.zIndex=100007;
+    var rows=list.map(function(x){ var r=x.r; return '<tr><td>'+esc(rdNoPendek(r.no))+' · '+esc(rdTglPendek(r.tanggal))+' · '+(r.metode==='Transfer'?'TF':'Kas')+'<div style="color:#6b7280">'+rp(r.nominalBayar)+'</div></td><td style="color:#6b7280">'+teksDulu(r)+'</td><td><b>'+teksJadi(x)+'</b></td></tr>'; }).join('');
+    m.innerHTML='<div class="rk-del-box" style="width:min(680px,100%);max-height:88vh;overflow:auto"><div style="display:flex;align-items:center"><b style="font-size:17px">🔁 Ganti kuitansi untuk '+lbl(k)+'?</b><span class="btn" style="margin-left:auto;padding:3px 10px" id="hug-x">✕</span></div>'+
+      '<div style="font-size:12.5px;color:#6b7280;margin-top:4px">'+esc(nama)+' · hitung ulang mulai '+lbl(P.m0)+' · '+P.t.toLocaleString('id-ID')+'/bulan</div>'+
+      '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px"><tr style="background:#f3f4f6"><th style="text-align:left;padding:6px 8px">Kuitansi</th><th style="text-align:left;padding:6px 8px">Dulu</th><th style="text-align:left;padding:6px 8px">Jadi</th></tr>'+rows.replace(/<td>/g,'<td style="padding:7px 8px;border-bottom:1px solid #eee;vertical-align:top">').replace(/<td style="color/g,'<td style="padding:7px 8px;border-bottom:1px solid #eee;vertical-align:top;color')+'</table>'+
+      '<div style="font-size:12.5px;color:#374151;margin-top:10px">Nomor, tanggal bayar, metode &amp; uang dibayar <b>tetap sama</b>. Yang berubah: bulan SPP &amp; sisa. Versi lama disimpan di kuitansi, backup data diunduh dulu.</div>'+
+      '<div style="background:#fff7e0;border:1px solid #f0d27a;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12.5px">⚠ Kuitansi yang sudah dicetak / dikirim ke orang tua akan berbeda — cetak ulang / kirim PDF baru bila perlu.</div>'+
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="hug-no">Batal</button><button class="btn btn-primary" id="hug-ok">🔒 Ganti '+list.length+' kuitansi</button></div></div>';
+    document.body.appendChild(m);
+    $('hug-x').onclick=$('hug-no').onclick=function(){ m.remove(); };
+    $('hug-ok').onclick=function(){ mintaPw('🔁 Ganti '+list.length+' kuitansi '+nama,function(){ m.remove(); backup(); terapkan(nama,P,list,k); }); }; };
+  // tanda Rev di Rincian detail & daftar kuitansi
+  setTimeout(function(){ var _dt=window.kwDobelTag; window.kwDobelTag=function(r){ var h=typeof _dt==='function'?_dt.apply(this,arguments):''; return (h||'')+(r&&r.huRev&&r.huRev.length?' <span class="hu-rev" title="Diganti sesuai hitung ulang">Rev</span>':''); }; },0);
+  var _rdh2=window.rincianDetailHtml;
+  window.rincianDetailHtml=function(nama){ var h=_rdh2.apply(this,arguments); if(typeof h!=='string') return h;
+    (getRiwayat()||[]).forEach(function(r){ if(r.nama!==nama||!r.huRev||!r.huRev.length) return; var no=esc(r.no), sp=esc(rdNoPendek(r.no)), tag=' <span class="hu-rev">Rev</span>';
+      h=h.split('<b>'+no+'</b></a>').join('<b>'+no+'</b></a>'+tag).split('title="'+no+'">'+sp+'</a>').join('title="'+no+'">'+sp+'</a>'+tag); }); return h; };
+  (function(){ var st=document.createElement('style'); st.textContent='.hu-okb{margin-left:6px;background:#e7f6ee;color:#1d7a3e;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap}.hu-rev{display:inline-block;margin-left:4px;background:#eef2ff;color:#4338ca;border-radius:8px;padding:0 6px;font-size:10px;font-weight:700;vertical-align:middle}.hu-gt{white-space:nowrap}@media print{.hu-okb{display:none}}'; document.head.appendChild(st); })();
   // ---------- popup ----------
   function taY(){ try{ return parseInt(getTAAktif().split('/')[0]); }catch(e){ return new Date().getFullYear(); } }
   function mintaPw(judul,ok){ var m=document.createElement('div'); m.className='rk-del-bg'; m.style.zIndex=100009;
