@@ -14026,12 +14026,14 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.53.0';
+window.APP_VERSION='3.53.2';
 window.APP_BUILD='2026-12-04';
-window.APP_NOTES='Kalkulator baru dengan riwayat (struk bernomor, total, salin, riwayat 30 hitungan) — menu atau Ctrl+K.';
-window.APP_WN={"v": "3.53.0", "new": ["🧮 Kalkulator with a tape: every number becomes a numbered line (1. 2. 3. …) with + − × ÷ and a TOTAL below a line; the tape scrolls while TOTAL and the input stay visible. Click a line to edit or delete it. Works with the keyboard (Enter = add line, Esc = close), thousand dots are added automatically. 📋 Salin copies the tape to paste in WA. C starts a new calculation; the last 30 are kept in 🕘 Riwayat on this device, click one to continue it. Open it from the menu under Kalkulator SPP, or Ctrl+K on any page. Not connected to receipts or student data."], "fixed": []};
+window.APP_NOTES='Kalkulator: cek struk satu per satu dengan panah atas dan bawah (laptop).';
+window.APP_WN={"v": "3.53.2", "new": ["Kalkulator (laptop): ↑ / ↓ move through the tape line by line to check it, and the tape scrolls with you. ↑ with no line selected jumps to the last line."], "fixed": []};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.53.2','2026-12-04','Kalkulator (laptop): panah ↑ ↓ untuk cek struk baris per baris, struk ikut ter-scroll; ↑ tanpa pilihan = baris terakhir'],
+  ['3.53.1','2026-12-04','HP: menu bawah bisa digeser ke samping — tombol Kalkulator & Kalkulator SPP tampil; kalkulator layar penuh dengan tombol besar'],
   ['3.53.0','2026-12-04','🧮 Kalkulator dengan riwayat (menu di bawah Kalkulator SPP atau Ctrl+K): struk bernomor dengan + − × ÷ dan TOTAL, bisa di-scroll, klik baris untuk ubah/hapus, keyboard, Salin untuk WA, C = hitungan baru, Riwayat 30 hitungan terakhir'],
   ['3.52.1','2026-12-04','Cek dobel: bukti transfer yang sama hanya dianggap dobel bila kuitansinya untuk siswa yang sama (kakak-adik 1 transfer tidak lagi diperingatkan)'],
   ['3.52.0','2026-12-03','Kotak 💵 Uang diterima dari orang tua di samping Total Bayar (kembalian = uang diterima − total, peringatan bila kurang, tercatat di kuitansi); kolom Kas Diterima per item jadi Bayar sebagian; buka Kuitansi Otomatis ±3× lebih cepat saat kartu Buku Kas banyak; kembali ke Buku Kas tabel digambar sekali'],
@@ -15530,12 +15532,45 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     if(e.ctrlKey||e.metaKey||e.altKey){ if((e.ctrlKey||e.metaKey)&&e.key==='c'&&!String(window.getSelection())){ salin(); e.preventDefault(); } return; }
     var k=e.key, map={'Enter':'=','=':'=','Backspace':'bs','.':',',',':',','x':'*','X':'*',':':'/','Delete':'C'};
     if(k==='Escape'){ e.preventDefault(); if(K.edit>=0){ K.edit=-1; K.cur=''; K.op='+'; gambar(); } else tutup(); return; }
+    if((k==='ArrowUp'||k==='ArrowDown')&&K.rows.length){ e.preventDefault(); var n=K.rows.length, j=K.edit<0?(k==='ArrowUp'?n-1:0):Math.max(0,Math.min(n-1,K.edit+(k==='ArrowUp'?-1:1)));
+      K.edit=j; var x=K.rows[j]; K.cur=String(x.v).replace('.',','); K.op=x.op||'+'; K.noScroll=true; gambar(); var el=m.querySelector('.kal-r[data-i="'+j+'"]'); if(el&&el.scrollIntoView) el.scrollIntoView({block:'nearest'}); return; }
     if(k==='Delete'&&K.edit>=0){ e.preventDefault(); var i=K.edit; K.rows.splice(i,1); K.edit=-1; K.cur=''; K.op='+'; simpanNow(); gambar(); return; }
     var c=map[k]||(/^[\d+\-*/]$/.test(k)?k:null); if(!c) return; e.preventDefault(); if(document.activeElement&&document.activeElement.tagName==='BUTTON') document.activeElement.blur(); ketik(c); },true);
   function pasang(){ var nb=document.querySelector('.nav-btns'), ref=nb&&(nb.querySelector('.kk-nav')||nb.querySelector('.nav-btn[onclick*="siswaPindah"]')); if(!ref||nb.querySelector('.kal-nav')) return;
     var b=document.createElement('button'); b.className='nav-btn kal-nav'; b.type='button'; b.innerHTML='🧮 Kalkulator'; b.title='Kalkulator dengan riwayat (Ctrl+K)'; b.onclick=function(){ kwKalkulator(); }; try{ b.style.order=getComputedStyle(ref).order; }catch(e){} ref.parentNode.insertBefore(b,ref.nextSibling); }
   setTimeout(pasang,600); setInterval(pasang,3000);
   window._kalDebug={K:function(){ return K; },total:total};
+})();
+</script>
+<!-- ===================== v3.53.1: HP — menu bawah bisa digeser · kalkulator layar penuh ===================== -->
+<style>
+@media(max-width:700px){
+  .nav-btns{overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .nav-btns::-webkit-scrollbar{display:none}
+  .nav-btns>.nav-btn{flex:0 0 auto!important;min-width:62px}
+  .nav-btns>.nav-btn.kk-nav,.nav-btns>.nav-btn.kal-nav{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal;max-width:72px;padding:6px 4px}
+  .nav-btn .kn-i{font-size:19px;line-height:1}
+  #nav-fade{position:fixed;right:0;width:34px;pointer-events:none;z-index:1001;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(0,0,0,.10));display:none}
+  #nav-fade.on{display:block}
+  #kal-modal{padding:0!important;align-items:stretch!important;justify-content:stretch!important}
+  #kal-modal .kal-box{width:100%!important;max-width:100%!important;height:100%;max-height:100%!important;border-radius:0!important;padding:12px 12px calc(12px + env(safe-area-inset-bottom))!important;overflow:auto}
+  #kal-modal .kal-main{flex:1 1 auto}
+  #kal-modal .kal-tape{max-height:none;flex:1 1 0;min-height:110px}
+  #kal-modal .kal-k button{height:52px;font-size:20px}
+  #kal-modal .kal-in{font-size:24px}
+  #kal-modal .kal-box .kal-main>div:first-child>span[style*='9ca3af']{display:none}
+}
+@media(min-width:701px){ .nav-btn .kn-i{margin-right:4px} }
+</style>
+<script>
+(function(){
+  function label(b,t){ if(!b||b._kn) return; b._kn=1; b.innerHTML='<span class="kn-i">🧮</span><span class="kn-t">'+t+'</span>'; }
+  function fade(){ var nb=document.querySelector('.nav-btns'); if(!nb) return; var f=document.getElementById('nav-fade');
+    if(!f){ f=document.createElement('div'); f.id='nav-fade'; document.body.appendChild(f); nb.addEventListener('scroll',fade,{passive:true}); window.addEventListener('resize',fade); }
+    var r=nb.getBoundingClientRect(), lebih=nb.scrollWidth-nb.clientWidth-nb.scrollLeft>4&&getComputedStyle(nb).position==='fixed';
+    f.classList.toggle('on',lebih); if(lebih){ f.style.top=r.top+'px'; f.style.height=r.height+'px'; } }
+  function pasang(){ var nb=document.querySelector('.nav-btns'); if(!nb) return; label(nb.querySelector('.kk-nav'),'Kalkulator SPP'); label(nb.querySelector('.kal-nav'),'Kalkulator'); fade(); }
+  setTimeout(pasang,900); setInterval(pasang,3000);
 })();
 </script>
 </body>
