@@ -14026,12 +14026,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.52.1';
+window.APP_VERSION='3.53.0';
 window.APP_BUILD='2026-12-04';
-window.APP_NOTES='Cek dobel tidak lagi salah untuk kakak-adik yang dibayar dengan 1 transfer.';
-window.APP_WN={"v": "3.52.1", "new": [], "fixed": ["Duplicate check for same transfer proof already has a receipt now only warns when that receipt is for the same student. Siblings paid with one transfer no longer get a false DOBEL warning."]};
+window.APP_NOTES='Kalkulator baru dengan riwayat (struk bernomor, total, salin, riwayat 30 hitungan) — menu atau Ctrl+K.';
+window.APP_WN={"v": "3.53.0", "new": ["🧮 Kalkulator with a tape: every number becomes a numbered line (1. 2. 3. …) with + − × ÷ and a TOTAL below a line; the tape scrolls while TOTAL and the input stay visible. Click a line to edit or delete it. Works with the keyboard (Enter = add line, Esc = close), thousand dots are added automatically. 📋 Salin copies the tape to paste in WA. C starts a new calculation; the last 30 are kept in 🕘 Riwayat on this device, click one to continue it. Open it from the menu under Kalkulator SPP, or Ctrl+K on any page. Not connected to receipts or student data."], "fixed": []};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.53.0','2026-12-04','🧮 Kalkulator dengan riwayat (menu di bawah Kalkulator SPP atau Ctrl+K): struk bernomor dengan + − × ÷ dan TOTAL, bisa di-scroll, klik baris untuk ubah/hapus, keyboard, Salin untuk WA, C = hitungan baru, Riwayat 30 hitungan terakhir'],
   ['3.52.1','2026-12-04','Cek dobel: bukti transfer yang sama hanya dianggap dobel bila kuitansinya untuk siswa yang sama (kakak-adik 1 transfer tidak lagi diperingatkan)'],
   ['3.52.0','2026-12-03','Kotak 💵 Uang diterima dari orang tua di samping Total Bayar (kembalian = uang diterima − total, peringatan bila kurang, tercatat di kuitansi); kolom Kas Diterima per item jadi Bayar sebagian; buka Kuitansi Otomatis ±3× lebih cepat saat kartu Buku Kas banyak; kembali ke Buku Kas tabel digambar sekali'],
   ['3.51.2','2026-12-01','Rincian per Bulan: tombol 🔁 Ganti di bulan yang kuitansinya belum sesuai hitung ulang SPP (Dulu → Jadi, password; nomor, tanggal, metode & uang tetap; bulan & sisa ikut hitung ulang; tanda ✓ diganti & Rev, versi lama disimpan, backup); Log Bug melacak macet di halaman Admin'],
@@ -15418,6 +15419,123 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   }
   if(document.readyState==='loading') window.addEventListener('load',function(){ setTimeout(pasang,3200); }); else setTimeout(pasang,3200);
   window._kwUangDebug={pakai:function(){ return PAKAI; },pasang:pasang};
+})();
+</script>
+<!-- ===================== v3.53: 🧮 KALKULATOR DENGAN RIWAYAT (STRUK) ===================== -->
+<style>
+#kal-modal .kal-box{width:min(720px,100%);max-height:92vh;display:flex;gap:14px;align-items:stretch;padding:16px}
+#kal-modal .kal-main{flex:1 1 360px;min-width:0;display:flex;flex-direction:column}
+#kal-modal .kal-tape{flex:1 1 auto;min-height:120px;max-height:38vh;overflow:auto;border:1px solid #e5e7eb;border-radius:10px;padding:4px 8px;margin-top:10px;background:#fcfcfa}
+#kal-modal .kal-r{display:flex;align-items:center;gap:6px;padding:5px 4px;border-bottom:1px dashed #e2e2e2;font-size:15px;cursor:pointer;border-radius:6px}
+#kal-modal .kal-r:hover{background:#f3f6f4}
+#kal-modal .kal-r.on{background:#e7f6ee;outline:1px solid #9fd0b0}
+#kal-modal .kal-no{color:#9ca3af;width:30px;flex:none;font-size:13px}
+#kal-modal .kal-op{width:18px;flex:none;font-weight:700;color:#2e8b57}
+#kal-modal .kal-op.m{color:#c0392b}
+#kal-modal .kal-v{margin-left:auto;font-variant-numeric:tabular-nums}
+#kal-modal .kal-del{border:0;background:#fdecea;color:#b33a3a;border-radius:6px;padding:1px 7px;cursor:pointer;font-size:12px}
+#kal-modal .kal-empty{color:#9ca3af;font-size:13px;padding:14px 4px;text-align:center}
+#kal-modal .kal-tot{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #333;margin-top:8px;padding-top:6px}
+#kal-modal .kal-tot b{font-size:22px;color:#1f5f3f;font-variant-numeric:tabular-nums}
+#kal-modal .kal-in{margin-top:8px;border:2px solid #2e8b57;border-radius:10px;padding:7px 12px;display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700;min-height:48px}
+#kal-modal .kal-in .po{color:#2e8b57;width:20px}
+#kal-modal .kal-in .po.m{color:#c0392b}
+#kal-modal .kal-in .val{margin-left:auto;font-variant-numeric:tabular-nums}
+#kal-modal .kal-in .cur{color:#bbb;font-weight:400;animation:kalB 1s steps(1) infinite}
+@keyframes kalB{50%{opacity:0}}
+#kal-modal .kal-in.ed{border-color:#d4a017;background:#fffbea}
+#kal-modal .kal-k{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+#kal-modal .kal-k button{height:42px;border:0;border-radius:10px;background:#f1f4f2;font-size:18px;font-weight:600;cursor:pointer}
+#kal-modal .kal-k button:hover{filter:brightness(.96)}
+#kal-modal .kal-k .op{background:#e7f6ee;color:#2e8b57}
+#kal-modal .kal-k .bs{background:#fdecea;color:#c0392b}
+#kal-modal .kal-k .eq{grid-column:span 2;background:#2e8b57;color:#fff}
+#kal-modal .kal-k .cl{background:#fff;border:1px solid #ddd;font-size:14px}
+#kal-modal .kal-a{display:flex;gap:6px;margin-top:8px}
+#kal-modal .kal-a button{flex:1;height:34px;border:1px solid #ddd;background:#fff;border-radius:9px;font-size:13px;cursor:pointer}
+#kal-modal .kal-h{flex:0 0 240px;display:none;flex-direction:column;border-left:1px solid #eee;padding-left:12px;overflow:auto}
+#kal-modal.hist .kal-h{display:flex}
+#kal-modal .kal-hi{border:1px solid #eee;border-radius:10px;padding:7px 9px;margin-top:7px;font-size:12.5px;cursor:pointer;word-break:break-word}
+#kal-modal .kal-hi:hover{border-color:#2e8b57}
+#kal-modal .kal-hi .w{color:#888;font-size:11.5px}
+@media(max-width:700px){#kal-modal .kal-box{flex-direction:column}#kal-modal .kal-h{flex:none;border-left:0;padding-left:0;max-height:30vh}.nav-btn.kal-nav{display:none!important}}
+</style>
+<script>
+(function(){
+  function $(i){ return document.getElementById(i); }
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  var KN='ya_kalk_now', KH='ya_kalk_riwayat', MAXH=30;
+  function ls(k,d){ try{ var v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
+  function lsSetK(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+  function f(n){ n=Math.round(n*100)/100; return (n<0?'−':'')+Math.abs(n).toLocaleString('id-ID',{maximumFractionDigits:2}); }
+  var OPS={'+':'+','-':'−','*':'×','/':'÷'};
+  var K={rows:ls(KN,{rows:[]}).rows||[], cur:'', op:'+', edit:-1};
+  function total(R){ var t=0; (R||K.rows).forEach(function(r,i){ var v=+r.v||0; if(i===0||!r.op) t=(r.op==='-'?-v:v); else if(r.op==='+') t+=v; else if(r.op==='-') t-=v; else if(r.op==='*') t*=v; else if(r.op==='/') t=v?t/v:t; }); return t; }
+  function simpanNow(){ lsSetK(KN,{rows:K.rows}); }
+  function teks(R){ return R.map(function(r,i){ return (i+1)+'. '+(i?OPS[r.op]:(r.op==='-'?'−':''))+f(+r.v).replace('−',''); }).join(' · ')+' · TOTAL '+f(total(R)); }
+  function ringkas(R){ return R.map(function(r,i){ return (i?' '+OPS[r.op]+' ':(r.op==='-'?'−':''))+f(+r.v).replace('−',''); }).join('')+' = '; }
+  function curVal(){ if(K.cur===''||K.cur==='-') return null; return parseFloat(K.cur.replace(',','.')); }
+  function curTeks(){ if(K.cur==='') return ''; var p=K.cur.split(','), a=p[0].replace(/^0+(?=\d)/,''); a=a?(+a).toLocaleString('id-ID'):'0'; return a+(p.length>1?','+p[1]:''); }
+  function gambar(){ var m=$('kal-modal'); if(!m) return; var tape=m.querySelector('.kal-tape');
+    tape.innerHTML=K.rows.length?K.rows.map(function(r,i){ var o=i?OPS[r.op]:(r.op==='-'?'−':''); return '<div class="kal-r'+(K.edit===i?' on':'')+'" data-i="'+i+'"><span class="kal-no">'+(i+1)+'.</span><span class="kal-op'+(r.op==='-'?' m':'')+'">'+o+'</span><span class="kal-v">'+f(+r.v).replace('−','')+'</span>'+(K.edit===i?'<button class="kal-del" data-del="'+i+'" title="Hapus baris">🗑</button>':'')+'</div>'; }).join(''):'<div class="kal-empty">Ketik angka lalu tekan + − × ÷ atau Enter</div>';
+    m.querySelector('.kal-tot b').textContent=f(total());
+    var inp=m.querySelector('.kal-in'); inp.classList.toggle('ed',K.edit>=0);
+    var po=(K.edit===0||(!K.rows.length&&K.edit<0))?(K.op==='-'?'−':''):OPS[K.op];
+    inp.innerHTML='<span class="po'+(K.op==='-'?' m':'')+'">'+po+'</span>'+(K.edit>=0?'<span style="font-size:12px;color:#a07800;font-weight:600">ubah baris '+(K.edit+1)+' · Enter simpan · Esc batal</span>':'')+'<span class="val">'+curTeks()+'</span><span class="cur">|</span>';
+    var hb=m.querySelector('[data-a="hist"]'); if(hb) hb.textContent='🕘 Riwayat ('+ls(KH,[]).length+')';
+    if(!K.noScroll) tape.scrollTop=tape.scrollHeight; K.noScroll=false; }
+  function gambarH(){ var m=$('kal-modal'); if(!m) return; var H=ls(KH,[]), box=m.querySelector('.kal-hl');
+    box.innerHTML=H.length?H.map(function(h,i){ var d=new Date(h.w), hari=new Date().toDateString()===d.toDateString()?'Hari ini':d.getDate()+'/'+(d.getMonth()+1);
+      return '<div class="kal-hi" data-h="'+i+'"><div class="w">'+hari+' '+String(d.getHours()).padStart(2,'0')+'.'+String(d.getMinutes()).padStart(2,'0')+' · '+h.rows.length+' baris</div>'+esc(ringkas(h.rows))+'<b>'+f(total(h.rows))+'</b></div>'; }).join(''):'<div class="kal-empty">Belum ada riwayat</div>'; }
+  function keRiwayat(){ if(!K.rows.length) return; var H=ls(KH,[]); H.unshift({w:Date.now(),rows:K.rows}); lsSetK(KH,H.slice(0,MAXH)); }
+  function commit(opBaru){
+    var v=curVal();
+    if(K.edit>=0){ if(v!=null){ K.rows[K.edit].v=v; K.rows[K.edit].op=K.edit===0?(K.op==='-'?'-':''):K.op; } K.edit=-1; K.cur=''; K.op=opBaru||'+'; simpanNow(); gambar(); return; }
+    if(v==null){ if(opBaru){ K.op=opBaru; gambar(); } return; }
+    K.rows.push({op:K.rows.length?K.op:(K.op==='-'?'-':''),v:v}); K.cur=''; K.op=opBaru||'+'; simpanNow(); gambar(); }
+  function ketik(ch){
+    if(/^\d$/.test(ch)){ if(K.cur.replace(/\D/g,'').length>=15) return; K.cur=(K.cur==='0'?'':K.cur)+ch; }
+    else if(ch==='000'){ if(K.cur&&K.cur!=='0'&&K.cur.indexOf(',')<0) K.cur+='000'; }
+    else if(ch===','){ if(K.cur.indexOf(',')<0) K.cur=(K.cur||'0')+','; }
+    else if(ch==='bs'){ K.cur=K.cur.slice(0,-1); }
+    else if(OPS[ch]&&K.edit>=0){ K.op=ch; }
+    else if(OPS[ch]){ if(!K.rows.length&&K.cur===''&&K.edit<0&&ch==='-'){ K.op='-'; gambar(); return; } commit(ch); return; }
+    else if(ch==='='){ commit(); return; }
+    else if(ch==='C'){ keRiwayat(); K.rows=[]; K.cur=''; K.op='+'; K.edit=-1; simpanNow(); gambar(); gambarH(); return; }
+    gambar(); }
+  function salin(){ if(!K.rows.length) return; var t=teks(K.rows), b=$('kal-modal').querySelector('[data-a="salin"]');
+    var ok=function(){ if(b){ b.textContent='✓ Tersalin'; setTimeout(function(){ b.textContent='📋 Salin'; },1500); } };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,function(){ prompt('Salin teks ini:',t); }); else prompt('Salin teks ini:',t); }
+  function tutup(){ var m=$('kal-modal'); if(m) m.remove(); }
+  window.kwKalkulator=function(){ var m=$('kal-modal'); if(m){ tutup(); return; }
+    m=document.createElement('div'); m.id='kal-modal'; m.className='rk-del-bg'; m.style.zIndex=100008;
+    var keys=[['7'],['8'],['9'],['bs','⌫','bs'],['4'],['5'],['6'],['-','−','op'],['1'],['2'],['3'],['+','+','op'],['0'],['000'],['*','×','op'],['/','÷','op'],[',',','],['C','C (baru)','cl'],['=','= Total','eq']];
+    m.innerHTML='<div class="rk-del-box kal-box"><div class="kal-main"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🧮 Kalkulator</b><span style="font-size:11.5px;color:#9ca3af">Ctrl+K · keyboard bisa dipakai</span><span class="btn" style="margin-left:auto;padding:3px 10px" data-a="x">✕</span></div>'+
+      '<div class="kal-tape"></div><div class="kal-tot"><span style="font-weight:700">TOTAL</span><b>0</b></div><div class="kal-in"></div>'+
+      '<div class="kal-k">'+keys.map(function(k){ return '<button type="button" data-k="'+k[0]+'"'+(k[2]?' class="'+k[2]+'"':'')+'>'+(k[1]||k[0])+'</button>'; }).join('')+'</div>'+
+      '<div class="kal-a"><button type="button" data-a="salin">📋 Salin</button><button type="button" data-a="hist">🕘 Riwayat</button></div></div>'+
+      '<div class="kal-h"><b>🕘 Riwayat hitungan</b><div style="font-size:11.5px;color:#888">klik = buka lagi & lanjutkan · 30 terakhir di perangkat ini</div><div class="kal-hl"></div></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('mousedown',function(e){ if(e.target===m) tutup(); });
+    m.addEventListener('click',function(e){ var t=e.target;
+      var k=t.closest('[data-k]'); if(k){ ketik(k.dataset.k); return; }
+      var d=t.closest('[data-del]'); if(d){ var i=+d.dataset.del; K.rows.splice(i,1); if(K.rows.length&&i===0&&K.rows[0].op!=='-') K.rows[0].op=''; K.edit=-1; K.cur=''; K.op='+'; simpanNow(); K.noScroll=true; gambar(); return; }
+      var r=t.closest('.kal-r'); if(r){ var j=+r.dataset.i; if(K.edit===j){ K.edit=-1; K.cur=''; K.op='+'; } else { K.edit=j; var x=K.rows[j]; K.cur=String(x.v).replace('.',','); K.op=x.op||'+'; if(j===0&&x.op==='-') K.op='-'; } K.noScroll=true; gambar(); return; }
+      var a=t.closest('[data-a]'); if(a){ if(a.dataset.a==='x') tutup(); else if(a.dataset.a==='salin') salin(); else if(a.dataset.a==='hist'){ m.classList.toggle('hist'); gambarH(); } return; }
+      var h=t.closest('[data-h]'); if(h){ var H=ls(KH,[]), it=H[+h.dataset.h]; if(!it) return; H.splice(+h.dataset.h,1); if(K.rows.length) H.unshift({w:Date.now(),rows:K.rows}); lsSetK(KH,H.slice(0,MAXH)); K.rows=it.rows; K.cur=''; K.op='+'; K.edit=-1; simpanNow(); gambar(); gambarH(); } });
+    K.cur=''; K.op='+'; K.edit=-1; gambar(); gambarH(); };
+  document.addEventListener('keydown',function(e){
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.key==='k'||e.key==='K')){ e.preventDefault(); kwKalkulator(); return; }
+    var m=$('kal-modal'); if(!m) return; var ae=document.activeElement; if(ae&&ae!==document.body&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&!m.contains(ae)) return;
+    if(e.ctrlKey||e.metaKey||e.altKey){ if((e.ctrlKey||e.metaKey)&&e.key==='c'&&!String(window.getSelection())){ salin(); e.preventDefault(); } return; }
+    var k=e.key, map={'Enter':'=','=':'=','Backspace':'bs','.':',',',':',','x':'*','X':'*',':':'/','Delete':'C'};
+    if(k==='Escape'){ e.preventDefault(); if(K.edit>=0){ K.edit=-1; K.cur=''; K.op='+'; gambar(); } else tutup(); return; }
+    if(k==='Delete'&&K.edit>=0){ e.preventDefault(); var i=K.edit; K.rows.splice(i,1); K.edit=-1; K.cur=''; K.op='+'; simpanNow(); gambar(); return; }
+    var c=map[k]||(/^[\d+\-*/]$/.test(k)?k:null); if(!c) return; e.preventDefault(); if(document.activeElement&&document.activeElement.tagName==='BUTTON') document.activeElement.blur(); ketik(c); },true);
+  function pasang(){ var nb=document.querySelector('.nav-btns'), ref=nb&&(nb.querySelector('.kk-nav')||nb.querySelector('.nav-btn[onclick*="siswaPindah"]')); if(!ref||nb.querySelector('.kal-nav')) return;
+    var b=document.createElement('button'); b.className='nav-btn kal-nav'; b.type='button'; b.innerHTML='🧮 Kalkulator'; b.title='Kalkulator dengan riwayat (Ctrl+K)'; b.onclick=function(){ kwKalkulator(); }; try{ b.style.order=getComputedStyle(ref).order; }catch(e){} ref.parentNode.insertBefore(b,ref.nextSibling); }
+  setTimeout(pasang,600); setInterval(pasang,3000);
+  window._kalDebug={K:function(){ return K; },total:total};
 })();
 </script>
 </body>
