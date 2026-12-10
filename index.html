@@ -14084,12 +14084,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.56.0';
+window.APP_VERSION='3.56.1';
 window.APP_BUILD='2026-12-10';
-window.APP_NOTES='Surat Pindah dan Surat Rekomendasi otomatis dengan pratinjau A4, cetak, PDF, Word, dan riwayat surat.';
-window.APP_WN={"v": "3.56.0", "new": ["📄 Automatic letters (Surat Pindah and Surat Rekomendasi) from Siswa Pindah, Siswa Baru, Rekord and Kelola Siswa, with a live A4 preview. Name, class (e.g. VIII (delapan)), principal and letter number (942/SMP-YOSa/VII/2026) are filled in; you only type birth place/date, NISN, parent and school. Uses the school letterhead and your Word margins, prints directly, saves as PDF or downloads Word (.docx). Every letter is saved in Riwayat surat to reopen and reprint, and the next letter number follows the last one per jenjang. Surat Pindah needs the destination school's recommendation letter to be ticked first."], "fixed": []};
+window.APP_NOTES='Menu Surat Keterangan sendiri, tombol Simpan dan draft, judul surat pindah dan rekomendasi dibedakan.';
+window.APP_WN={"v": "3.56.1", "new": ["💾 Simpan button for letters: save without printing, also as a draft when not everything is filled in yet (marked draft in the history)."], "fixed": ["Letters now have their own menu ✉ Surat Keterangan (Surat Pindah to another school, Surat Rekomendasi from another school, plus the letter history). The letter buttons were removed from Siswa Pindah, Siswa Baru and Kelola Siswa.", "Letter titles differ: SURAT KETERANGAN PINDAH and SURAT REKOMENDASI."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.56.1','2026-12-10','Menu sendiri ✉ Surat Keterangan (Surat Pindah, Surat Rekomendasi, riwayat surat); tombol 💾 Simpan & draft; judul SURAT KETERANGAN PINDAH / SURAT REKOMENDASI; tombol surat di Siswa Pindah, Siswa Baru, Kelola Siswa dihapus'],
   ['3.56.0','2026-12-10','📄 Surat otomatis: Surat Pindah (keluar) & Surat Rekomendasi (masuk) dengan kop sekolah, nomor otomatis per jenjang, pratinjau A4, Cetak/PDF/Word, riwayat surat per siswa; tombol di Siswa Pindah, Siswa Baru, Rekord, Kelola Siswa'],
   ['3.55.2','2026-12-10','Foto dari HP dikirim bertahap: pratinjau kecil dulu, foto ringan (±3× lebih kecil) untuk dibaca AI, lalu foto tajam menyusul; di laptop pembaca tertulis Menunggu foto dari HP (bukan Laptop tidak aktif)'],
   ['3.55.1','2026-12-09','Kartu Buku Kas/Bukti TF yang ditutup/dihapus tidak dikirim balik oleh perangkat lain (diingat 60 hari); tanda ⚡ Real-time terputus · Sambungkan lagi; peringatan merah bila kuitansi belum ter-backup ke cloud > 1 jam; gagal kirim ke Firebase tercatat di Log Bug'],
@@ -15840,20 +15841,20 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     S.forEach(function(s){ (s.surat||[]).forEach(function(r){ L.push(r); }); }); lepas.forEach(function(r){ L.push(r); });
     return L.sort(function(a,b){ return String(b.tgl||'').localeCompare(String(a.tgl||''))||(b.w||0)-(a.w||0); }); }
   function noBerikut(j){ var m=0; semua().forEach(function(r){ if(r.jenjang===j){ var n=parseInt(r.noUrut,10); if(n>m) m=n; } }); return m?String(m+1):''; }
-  function simpan(D){ if(hp()) return false; var S=getSiswa()||[], s=S.find(function(x){ return x.nama===D.nama; });
-    var r=JSON.parse(JSON.stringify(D)); r.id=r.id||('srt'+Date.now().toString(36)); r.w=Date.now(); r.nomor=nomorLengkap(D); D.id=r.id;
+  function simpan(D,draft){ if(hp()) return false; var S=getSiswa()||[], s=S.find(function(x){ return x.nama===D.nama; });
+    D.draft=!!draft; var r=JSON.parse(JSON.stringify(D)); r.id=r.id||('srt'+Date.now().toString(36)); r.w=Date.now(); r.nomor=nomorLengkap(D); D.id=r.id;
     if(s){ s.surat=(s.surat||[]).filter(function(q){ return q.id!==r.id; }).concat([r]); s.tempatLahir=D.tempat||s.tempatLahir||''; s.tglLahir=D.tglLahir||s.tglLahir||''; s.nisn=D.nisn||s.nisn||''; s.ortu=D.ortu||s.ortu||''; s.alamatOrtu=D.alamat||s.alamatOrtu||''; s.updatedAt=new Date().toISOString(); setSiswa(S);
       lsw(LS_LEPAS,ls(LS_LEPAS,[]).filter(function(q){ return q.id!==r.id; })); }
     else { var L=ls(LS_LEPAS,[]).filter(function(q){ return q.id!==r.id; }); L.push(r); lsw(LS_LEPAS,L); }
     if(D.jenjang==='SMK'&&D.kepsek) lsw('ya_kepsek_SMK',D.kepsek); if(D.jenjang==='TK'&&D.kepsek) lsw('ya_kepsek_TK',D.kepsek);
-    try{ addLog('edit',D.nama,'Surat '+(D.jenis==='pindah'?'pindah':'rekomendasi')+' '+r.nomor); }catch(e){}
+    try{ addLog('edit',D.nama,'Surat '+(D.jenis==='pindah'?'pindah':'rekomendasi')+' '+r.nomor+(draft?' (draft disimpan)':'')); }catch(e){}
     return true; }
   // ---------- isi surat (layar & cetak) ----------
   function v(x,pv){ return x?esc(x):(pv?'<span class="srt-k">……</span>':''); }
   function isiHtml(D,pv){ var J=D.jenjang, sek=SEK[J]||'SDS', ttl=(D.tempat||D.tglLahir)?esc(D.tempat||'')+(D.tempat&&D.tglLahir?', ':'')+esc(tglPanjang(D.tglLahir)):(pv?'<span class="srt-k">……</span>':'');
     var row=function(a,b){ return '<tr><td class="l">'+a+'</td><td class="c">:</td><td>'+b+'</td></tr>'; };
     var h='<img class="srt-kop" src="'+KOP+'">'+
-      '<div class="srt-jd">SURAT KETERANGAN</div><div class="srt-no">Nomor : '+(D.noUrut?esc(nomorLengkap(D)):(pv?'<span class="srt-k">'+esc(nomorLengkap(D))+'</span>':esc(nomorLengkap(D))))+'</div>'+
+      '<div class="srt-jd">'+(D.jenis==='pindah'?'SURAT KETERANGAN PINDAH':'SURAT REKOMENDASI')+'</div><div class="srt-no">Nomor : '+(D.noUrut?esc(nomorLengkap(D)):(pv?'<span class="srt-k">'+esc(nomorLengkap(D))+'</span>':esc(nomorLengkap(D))))+'</div>'+
       '<p>Yang bertanda tangan di bawah ini :</p><table class="srt-t">'+row('Nama',v(D.kepsek,pv))+row('Alamat',esc(ALAMAT_SEK))+row('Jabatan','Kepala Sekolah '+J)+'</table>'+
       '<p>Menerangkan bahwa :</p><table class="srt-t">'+row('Nama',D.nama?'<b>'+esc(D.nama)+'</b>':v('',pv))+row('Tempat/Tanggal Lahir',ttl)+row('NISN',v(D.nisn,pv))+row('Kelas',v(D.kelasTeks,pv))+'</table>'+
       '<p>Berdasarkan permohonan orang tua/ wali :</p><table class="srt-t srt-in">'+row('Nama Orang tua/ Wali',v(D.ortu,pv))+row('Alamat',v(D.alamat,pv))+'</table>';
@@ -15880,7 +15881,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   function docXml(D){ var J=D.jenjang, sek=SEK[J]||'SDS', cw=9026, emuW=Math.round(cw*635), emuH=Math.round(emuW*KOP_H/KOP_W);
     var img='<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+emuW+'" cy="'+emuH+'"/><wp:docPr id="1" name="Kop"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="kop.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdKop"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+emuW+'" cy="'+emuH+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
     var ttl=(D.tempat||'')+(D.tempat&&D.tglLahir?', ':'')+tglPanjang(D.tglLahir);
-    var b=par(img,{after:120})+par(run('SURAT KETERANGAN',{b:1,u:1,sz:28}),{jc:'center',after:0})+par(run('Nomor : '+nomorLengkap(D)),{jc:'center',after:240})+
+    var b=par(img,{after:120})+par(run(D.jenis==='pindah'?'SURAT KETERANGAN PINDAH':'SURAT REKOMENDASI',{b:1,u:1,sz:28}),{jc:'center',after:0})+par(run('Nomor : '+nomorLengkap(D)),{jc:'center',after:240})+
       par(run('Yang bertanda tangan di bawah ini :'))+tbl([['Nama',D.kepsek||''],['Alamat',ALAMAT_SEK],['Jabatan','Kepala Sekolah '+J]])+
       par(run('Menerangkan bahwa :'))+tbl([['Nama',D.nama||'',1],['Tempat/Tanggal Lahir',ttl],['NISN',D.nisn||''],['Kelas',D.kelasTeks||'']])+
       par(run('Berdasarkan permohonan orang tua/ wali :'))+tbl([['Nama Orang tua/ Wali',D.ortu||''],['Alamat',D.alamat||'']],680,2500);
@@ -15911,7 +15912,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     var m=$('srt-modal'); if(m) m.remove(); m=document.createElement('div'); m.id='srt-modal'; m.className='rk-del-bg'; m.style.zIndex=100005;
     var dl=(getSiswa()||[]).map(function(s){ return '<option value="'+esc(s.nama)+'">'+esc(s.kelas)+'</option>'; }).join('');
     var kel=(typeof KELAS_ORDER!=='undefined'?KELAS_ORDER:['1 SD','7 SMP','10 SMK']).map(function(k){ return '<option value="'+esc(k)+'">'+esc(k)+'</option>'; }).join('');
-    m.innerHTML='<div class="rk-del-box srt-box"><div class="srt-top"><b style="font-size:17px">📄 Buat surat</b><span class="srt-tabs"><span data-j="pindah">Surat Pindah (keluar)</span><span data-j="rekom">Rekomendasi (masuk)</span></span><span class="srt-hpsw"><span data-v="f" class="on">Isi data</span><span data-v="p">Lihat surat</span></span><span class="btn" style="margin-left:auto;padding:3px 10px" id="srt-x">✕</span></div>'+
+    m.innerHTML='<div class="rk-del-box srt-box"><div class="srt-top"><b style="font-size:17px" id="srt-judul">📄 Surat</b><span class="srt-hpsw"><span data-v="f" class="on">Isi data</span><span data-v="p">Lihat surat</span></span><span class="btn" style="margin-left:auto;padding:3px 10px" id="srt-x">✕</span></div>'+
       '<div class="srt-body"><div class="srt-form">'+
       '<label>Siswa<input id="srt-nama" list="srt-dl" placeholder="Ketik / pilih nama siswa" autocomplete="off"></label><datalist id="srt-dl">'+dl+'</datalist>'+
       '<div class="srt-r"><label>Kelas<select id="srt-kelas"><option value="">— pilih —</option>'+kel+'</select></label><label>Ditulis di surat<input id="srt-kelasTeks"></label></div>'+
@@ -15923,21 +15924,20 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       '<label>Kepala sekolah<input id="srt-kepsek"></label>'+
       '<label class="srt-ok srt-pd"><input type="checkbox" id="srt-rekomOk"> Sudah ada surat rekomendasi dari sekolah tujuan</label>'+
       '<div class="srt-msg" id="srt-msg"></div>'+
-      '<div class="srt-btns"><button type="button" class="btn btn-primary" id="srt-cetak">🖨 Cetak / PDF</button><button type="button" class="btn" id="srt-word">⬇ Word (.docx)</button></div>'+
+      '<div class="srt-btns"><button type="button" class="btn" id="srt-simpan">💾 Simpan</button><button type="button" class="btn btn-primary" id="srt-cetak">🖨 Cetak / PDF</button><button type="button" class="btn" id="srt-word">⬇ Word (.docx)</button></div>'+
       '<div class="srt-riw" id="srt-riw"></div></div>'+
       '<div class="srt-prev"><div class="srt-scale"><div class="srt-pg" id="srt-pg"></div></div></div></div></div>';
     document.body.appendChild(m);
     var F=['nama','kelasTeks','tempat','tglLahir','nisn','ortu','alamat','tujuan','alasan','noUrut','tgl','kepsek'];
     function isiForm(){ F.forEach(function(k){ var e=$('srt-'+k); if(e) e.value=D[k]||''; }); $('srt-kelas').value=D.kelas||''; $('srt-rekomOk').checked=!!D.rekomOk;
-      m.querySelectorAll('.srt-tabs [data-j]').forEach(function(t){ t.classList.toggle('on',t.dataset.j===D.jenis); }); m.querySelectorAll('.srt-pd').forEach(function(e){ e.style.display=D.jenis==='pindah'?'':'none'; }); }
+      $('srt-judul').textContent=D.jenis==='pindah'?'📤 Surat Pindah — ke sekolah lain':'📥 Surat Rekomendasi — dari sekolah lain ke sini'; m.querySelectorAll('.srt-pd').forEach(function(e){ e.style.display=D.jenis==='pindah'?'':'none'; }); }
     function pratinjau(){ var pg=$('srt-pg'); pg.style.padding=pgPad(D); pg.innerHTML=isiHtml(D,true); $('srt-nmr').textContent='Nomor : '+nomorLengkap(D);
       var kurang=[]; if(!D.nama) kurang.push('nama'); if(!D.kepsek) kurang.push('kepala sekolah'); if(!D.noUrut) kurang.push('nomor surat'); if(D.jenis==='pindah'&&!D.tujuan) kurang.push('sekolah tujuan');
       var blok=D.jenis==='pindah'&&!D.rekomOk; $('srt-msg').innerHTML=(kurang.length?'⚠ Belum diisi: '+kurang.join(', '):'')+(blok?(kurang.length?'<br>':'')+'⚠ Centang dulu: surat rekomendasi dari sekolah tujuan sudah ada':'')+(hp()?'<br>📱 Mode lihat saja: surat bisa dicetak, tapi tidak disimpan':'');
       ['srt-cetak','srt-word'].forEach(function(id){ $(id).disabled=!!(kurang.length||blok); }); skala(); riwayat(); }
     function skala(){ var w=m.querySelector('.srt-prev'), sc=m.querySelector('.srt-scale'); if(!w||!sc) return; var k=Math.min(1,(w.clientWidth-8)/793.7); sc.style.transform='scale('+k+')'; sc.style.height=(1122.5*k)+'px'; }
-    function riwayat(){ var L=D.nama?semua().filter(function(r){ return r.nama===D.nama; }):[]; $('srt-riw').innerHTML=L.length?'<b>🕘 Riwayat surat '+esc(D.nama)+'</b>'+L.map(function(r){ return '<div class="srt-ri"><span>'+esc(tglPanjang(r.tgl))+' · '+(r.jenis==='pindah'?'Pindah':'Rekomendasi')+' · '+esc(r.nomor||'')+'</span><span class="btn" data-buka="'+esc(r.id)+'" style="padding:2px 10px;font-size:12px">Buka</span></div>'; }).join(''):''; }
+    function riwayat(){ var L=D.nama?semua().filter(function(r){ return r.nama===D.nama; }):[]; $('srt-riw').innerHTML=L.length?'<b>🕘 Riwayat surat '+esc(D.nama)+'</b>'+L.map(function(r){ return '<div class="srt-ri"><span>'+esc(tglPanjang(r.tgl))+' · '+(r.jenis==='pindah'?'Pindah':'Rekomendasi')+' · '+esc(r.nomor||'')+(r.draft?' <b style="color:#b4581a">· draft</b>':'')+'</span><span class="btn" data-buka="'+esc(r.id)+'" style="padding:2px 10px;font-size:12px">Buka</span></div>'; }).join(''):''; }
     isiForm(); pratinjau();
-    m.querySelector('.srt-tabs').onclick=function(e){ var t=e.target.closest('[data-j]'); if(!t) return; D.jenis=t.dataset.j; isiForm(); pratinjau(); };
     m.querySelector('.srt-hpsw').onclick=function(e){ var t=e.target.closest('[data-v]'); if(!t) return; m.classList.toggle('srt-lihat',t.dataset.v==='p'); m.querySelectorAll('.srt-hpsw [data-v]').forEach(function(x){ x.classList.toggle('on',x===t); }); skala(); };
     m.addEventListener('input',function(e){ var id=(e.target.id||'').replace('srt-',''); if(F.indexOf(id)<0) return; D[id]=e.target.value; if(id==='kepsek') D.kepsekManual=true; if(id==='noUrut') D.noUrutManual=true;
       if(id==='nama'){ var s=siswaByNama(D.nama); if(s){ D.tempat=D.tglLahir=D.nisn=D.ortu=D.alamat=''; dariSiswa(s,D); D.kepsekManual=false; D.noUrutManual=false; aturJenjang(D); isiForm(); } } pratinjau(); });
@@ -15946,29 +15946,56 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     $('srt-riw').onclick=function(e){ var b=e.target.closest('[data-buka]'); if(!b) return; var r=semua().find(function(q){ return q.id===b.dataset.buka; }); if(r) kwSurat(r); };
     $('srt-x').onclick=function(){ m.remove(); window.removeEventListener('resize',skala); };
     window.addEventListener('resize',skala);
-    $('srt-cetak').onclick=function(){ simpan(D); cetak(D); pratinjau(); };
-    $('srt-word').onclick=function(){ var b=this; b.textContent='⏳ Membuat…'; unduhWord(D).then(function(){ simpan(D); b.textContent='✓ Terunduh'; setTimeout(function(){ b.textContent='⬇ Word (.docx)'; },2000); pratinjau(); }).catch(function(err){ b.textContent='⬇ Word (.docx)'; alert('Word gagal dibuat: '+err.message+'\nPakai Cetak / PDF dulu.'); }); };
+    $('srt-simpan').onclick=function(){ var b=this; if(!D.nama){ $('srt-msg').innerHTML='⚠ Isi nama siswa dulu untuk menyimpan'; return; } if(hp()){ $('srt-msg').innerHTML='📱 Mode lihat saja: surat tidak disimpan di HP'; return; }
+      var lengkap=!$('srt-cetak').disabled; simpan(D,!lengkap); b.textContent=lengkap?'✓ Tersimpan':'✓ Draft tersimpan'; setTimeout(function(){ b.textContent='💾 Simpan'; },2000); pratinjau(); try{ if(window.kwSuratHal) kwSuratHal(); }catch(e){} };
+    $('srt-cetak').onclick=function(){ simpan(D); cetak(D); pratinjau(); try{ if(window.kwSuratHal) kwSuratHal(); }catch(e){} };
+    $('srt-word').onclick=function(){ var b=this; b.textContent='⏳ Membuat…'; unduhWord(D).then(function(){ simpan(D); try{ if(window.kwSuratHal) kwSuratHal(); }catch(e){} b.textContent='✓ Terunduh'; setTimeout(function(){ b.textContent='⬇ Word (.docx)'; },2000); pratinjau(); }).catch(function(err){ b.textContent='⬇ Word (.docx)'; alert('Word gagal dibuat: '+err.message+'\nPakai Cetak / PDF dulu.'); }); };
   };
   // ---------- daftar semua surat ----------
   window.kwSuratDaftar=function(nama){ var m=$('srtd-modal'); if(m) m.remove(); m=document.createElement('div'); m.id='srtd-modal'; m.className='rk-del-bg'; m.style.zIndex=100004;
-    m.innerHTML='<div class="rk-del-box" style="width:min(820px,100%);max-height:88vh;overflow:auto"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">📄 Riwayat surat'+(nama?' · '+esc(nama):'')+'</b><button class="btn btn-primary" id="srtd-baru" style="margin-left:auto">＋ Surat baru</button><span class="btn" style="padding:3px 10px" id="srtd-x">✕</span></div>'+
+    m.innerHTML='<div class="rk-del-box" style="width:min(820px,100%);max-height:88vh;overflow:auto"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">📄 Riwayat surat'+(nama?' · '+esc(nama):'')+'</b><button class="btn" id="srtd-baru" style="margin-left:auto">📤 Surat pindah</button><button class="btn" id="srtd-baru2">📥 Surat rekomendasi</button><span class="btn" style="padding:3px 10px" id="srtd-x">✕</span></div>'+
       (nama?'':'<input id="srtd-q" placeholder="Cari nama / nomor…" style="width:100%;margin-top:10px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px">')+'<div id="srtd-isi" style="margin-top:10px"></div></div>';
     document.body.appendChild(m);
     function isi(){ var q=(($('srtd-q')||{}).value||'').toLowerCase(), L=semua().filter(function(r){ return (!nama||r.nama===nama)&&(!q||String(r.nama).toLowerCase().indexOf(q)>=0||String(r.nomor).toLowerCase().indexOf(q)>=0); });
-      $('srtd-isi').innerHTML=L.length?'<table class="srt-dt"><tr><th>Tanggal</th><th>Nomor</th><th>Jenis</th><th>Siswa</th><th></th></tr>'+L.map(function(r){ return '<tr><td>'+esc(tglPanjang(r.tgl))+'</td><td>'+esc(r.nomor||'')+'</td><td>'+(r.jenis==='pindah'?'Pindah (keluar)':'Rekomendasi (masuk)')+'</td><td>'+esc(r.nama)+' <span style="color:#888">'+esc(r.kelasTeks||'')+'</span></td><td><span class="btn" data-buka="'+esc(r.id)+'" style="padding:2px 10px;font-size:12px">Buka / cetak</span></td></tr>'; }).join('')+'</table>':'<div class="hist-empty">Belum ada surat.</div>'; }
+      $('srtd-isi').innerHTML=L.length?'<table class="srt-dt"><tr><th>Tanggal</th><th>Nomor</th><th>Jenis</th><th>Siswa</th><th></th></tr>'+L.map(function(r){ return '<tr><td>'+esc(tglPanjang(r.tgl))+'</td><td>'+esc(r.nomor||'')+'</td><td>'+(r.jenis==='pindah'?'Pindah (keluar)':'Rekomendasi (masuk)')+(r.draft?' <b style="color:#b4581a">· draft</b>':'')+'</td><td>'+esc(r.nama)+' <span style="color:#888">'+esc(r.kelasTeks||'')+'</span></td><td><span class="btn" data-buka="'+esc(r.id)+'" style="padding:2px 10px;font-size:12px">Buka / cetak</span></td></tr>'; }).join('')+'</table>':'<div class="hist-empty">Belum ada surat.</div>'; }
     isi(); if($('srtd-q')) $('srtd-q').oninput=isi;
-    $('srtd-x').onclick=function(){ m.remove(); }; $('srtd-baru').onclick=function(){ m.remove(); kwSurat({nama:nama||''}); };
+    $('srtd-x').onclick=function(){ m.remove(); }; $('srtd-baru').onclick=function(){ m.remove(); kwSurat({jenis:'pindah',nama:nama||''}); }; $('srtd-baru2').onclick=function(){ m.remove(); kwSurat({jenis:'rekom',nama:nama||''}); };
     $('srtd-isi').onclick=function(e){ var b=e.target.closest('[data-buka]'); if(!b) return; var r=semua().find(function(q){ return q.id===b.dataset.buka; }); if(r){ m.remove(); kwSurat(r); } }; };
   // ---------- tombol ----------
   function tombol(id,teks,fn,ref,sebelum){ if($(id)||!ref) return; var b=document.createElement('button'); b.id=id; b.type='button'; b.className='btn'; b.innerHTML=teks; b.onclick=fn; if(sebelum) ref.parentNode.insertBefore(b,ref); else ref.parentNode.insertBefore(b,ref.nextSibling); return b; }
   function pasang(){
-    var sp=document.querySelector('#page-siswaPindah .card-title'); if(sp&&!$('srt-btn-sp')){ var d=document.createElement('div'); d.style.cssText='display:flex;justify-content:flex-end;margin:-4px 0 8px'; d.innerHTML='<button type="button" class="btn" id="srt-btn-sp">📄 Buat surat pindah</button>'; sp.parentNode.insertBefore(d,sp); $('srt-btn-sp').onclick=function(){ kwSurat({jenis:'pindah',nama:(($('sp-nama')||{}).value||'').trim(),kelas:($('sp-kelas')||{}).value||'',tujuan:(($('sp-tujuan')||{}).value||'').trim()}); }; }
-    var sb=document.querySelector('#page-siswaBaru .card-title'); if(sb&&!$('srt-btn-sb')){ var d2=document.createElement('div'); d2.style.cssText='display:flex;justify-content:flex-end;margin:-4px 0 8px'; d2.innerHTML='<button type="button" class="btn" id="srt-btn-sb">📄 Surat rekomendasi (pindahan)</button>'; sb.parentNode.insertBefore(d2,sb); $('srt-btn-sb').onclick=function(){ kwSurat({jenis:'rekom',nama:(($('sb-nama')||{}).value||'').trim()}); }; }
     tombol('srt-btn-rk','📄 Surat',function(){ var n=typeof rekordCurrentSiswa!=='undefined'&&rekordCurrentSiswa&&rekordCurrentSiswa.nama; kwSuratDaftar(n||''); },$('srm-buat'));
     var rk=$('srt-btn-rk'); if(rk){ var sb2=$('srm-buat'); rk.setAttribute('style',(sb2&&sb2.getAttribute('style'))||''); rk.style.marginLeft='6px'; }
-    tombol('srt-btn-ks','📄 Surat',function(){ kwSuratDaftar(''); },$('btn-cek-nama'),true);
   }
   setTimeout(pasang,700); setInterval(pasang,2500);
+})();
+</script>
+<!-- ===================== v3.56.1: menu ✉ Surat Keterangan ===================== -->
+<style>
+#page-surat .srh-k{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+#page-surat .srh-c{flex:1 1 260px;border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:14px;background:#fff}
+#page-surat .srh-c p{margin:4px 0 10px;font-size:13px;color:var(--text2,#6b7280)}
+@media(max-width:700px){.nav-btns>.nav-btn.srt-nav{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal;max-width:76px;padding:6px 4px}}
+@media(min-width:701px){.nav-btn.srt-nav .kn-i{margin-right:4px}}
+</style>
+<script>
+(function(){
+  function $(i){ return document.getElementById(i); }
+  function pasang(){
+    var ref=$('page-siswaPindah'); if(ref&&!$('page-surat')){ var pg=document.createElement('div'); pg.className='page'; pg.id='page-surat';
+      pg.innerHTML='<div class="card"><div class="card-title">✉ Surat Keterangan</div><div class="srh-k"><div class="srh-c"><b>📤 Surat Pindah</b><p>Siswa kita pindah <b>ke sekolah lain</b>. Butuh surat rekomendasi dari sekolah tujuan.</p><button type="button" class="btn btn-primary" onclick="kwSurat({jenis:\'pindah\'})">＋ Buat surat pindah</button></div><div class="srh-c"><b>📥 Surat Rekomendasi</b><p>Anak <b>dari sekolah lain</b> pindah ke sini (diterima dengan persyaratan).</p><button type="button" class="btn btn-primary" onclick="kwSurat({jenis:\'rekom\'})">＋ Buat surat rekomendasi</button></div></div>'+
+        '<div style="display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap"><b>🕘 Riwayat surat</b><input id="srh-q" placeholder="Cari nama / nomor…" style="flex:1;min-width:180px;max-width:320px;padding:7px 10px;border:1px solid var(--border,#d1d5db);border-radius:8px"></div><div id="srh-isi" style="margin-top:8px;overflow-x:auto"></div></div>';
+      ref.parentNode.insertBefore(pg,ref.nextSibling); $('srh-q').oninput=kwSuratHal;
+      $('srh-isi').onclick=function(e){ var b=e.target.closest('[data-buka]'); if(!b) return; var r=(window._kwSuratDebug.semua()||[]).find(function(q){ return q.id===b.dataset.buka; }); if(r) kwSurat(r); }; }
+    var nb=document.querySelector('.nav-btns'), r2=nb&&(nb.querySelector('.kal-nav')||nb.querySelector('.kk-nav')||nb.querySelector('.nav-btn[onclick*="siswaPindah"]'));
+    if(r2&&!nb.querySelector('.srt-nav')){ var b=document.createElement('button'); b.className='nav-btn srt-nav'; b.type='button'; b.setAttribute('onclick',"showPage('surat')"); b.innerHTML='<span class="kn-i">✉</span><span class="kn-t">Surat Keterangan</span>'; try{ b.style.order=getComputedStyle(r2).order; }catch(e){} r2.parentNode.insertBefore(b,r2.nextSibling); }
+    var _sp=window.showPage; if(typeof _sp==='function'&&!_sp._srt){ var g=function(p){ var r=_sp.apply(this,arguments); if(p==='surat'){ kwSuratHal(); var h=document.querySelector('.navbar h1'); if(h) h.textContent='Surat Keterangan'; } return r; }; g._srt=1; window.showPage=g; }
+  }
+  window.kwSuratHal=function(){ var w=$('srh-isi'); if(!w||!window._kwSuratDebug) return; var q=(($('srh-q')||{}).value||'').toLowerCase(), L=_kwSuratDebug.semua().filter(function(r){ return !q||String(r.nama).toLowerCase().indexOf(q)>=0||String(r.nomor).toLowerCase().indexOf(q)>=0; });
+    var e=function(v){ return String(v==null?'':v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
+    var tg=function(t){ var a=String(t||'').split('-'); var B=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']; return a.length<3?t:(+a[2])+' '+B[+a[1]-1]+' '+a[0]; };
+    w.innerHTML=L.length?'<table class="srt-dt"><tr><th>Tanggal</th><th>Nomor</th><th>Jenis</th><th>Siswa</th><th></th></tr>'+L.map(function(r){ return '<tr><td>'+e(tg(r.tgl))+'</td><td>'+e(r.nomor||'')+'</td><td>'+(r.jenis==='pindah'?'📤 Pindah':'📥 Rekomendasi')+(r.draft?' <b style="color:#b4581a">· draft</b>':'')+'</td><td>'+e(r.nama)+' <span style="color:#888">'+e(r.kelasTeks||'')+'</span></td><td><span class="btn" data-buka="'+e(r.id)+'" style="padding:2px 10px;font-size:12px">Buka / cetak</span></td></tr>'; }).join('')+'</table>':'<div class="hist-empty">Belum ada surat'+(q?' untuk pencarian ini':'')+'.</div>'; };
+  setTimeout(pasang,800); setInterval(pasang,3000);
 })();
 </script>
 </body>
