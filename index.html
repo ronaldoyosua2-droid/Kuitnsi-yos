@@ -14084,12 +14084,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.56.1';
+window.APP_VERSION='3.56.2';
 window.APP_BUILD='2026-12-10';
-window.APP_NOTES='Menu Surat Keterangan sendiri, tombol Simpan dan draft, judul surat pindah dan rekomendasi dibedakan.';
-window.APP_WN={"v": "3.56.1", "new": ["💾 Simpan button for letters: save without printing, also as a draft when not everything is filled in yet (marked draft in the history)."], "fixed": ["Letters now have their own menu ✉ Surat Keterangan (Surat Pindah to another school, Surat Rekomendasi from another school, plus the letter history). The letter buttons were removed from Siswa Pindah, Siswa Baru and Kelola Siswa.", "Letter titles differ: SURAT KETERANGAN PINDAH and SURAT REKOMENDASI."]};
+window.APP_NOTES='Ikon menu Kalkulator SPP, Kalkulator dan Surat Keterangan tampil di sidebar mini.';
+window.APP_WN={"v": "3.56.2", "new": [], "fixed": ["Kalkulator SPP, Kalkulator and Surat Keterangan get proper line icons like the other menu items. They show in the minimized sidebar with the menu name on hover, and the active one is highlighted correctly."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.56.2','2026-12-10','Ikon garis untuk menu Kalkulator SPP, Kalkulator, Surat Keterangan (tampil di sidebar mini & HP)'],
   ['3.56.1','2026-12-10','Menu sendiri ✉ Surat Keterangan (Surat Pindah, Surat Rekomendasi, riwayat surat); tombol 💾 Simpan & draft; judul SURAT KETERANGAN PINDAH / SURAT REKOMENDASI; tombol surat di Siswa Pindah, Siswa Baru, Kelola Siswa dihapus'],
   ['3.56.0','2026-12-10','📄 Surat otomatis: Surat Pindah (keluar) & Surat Rekomendasi (masuk) dengan kop sekolah, nomor otomatis per jenjang, pratinjau A4, Cetak/PDF/Word, riwayat surat per siswa; tombol di Siswa Pindah, Siswa Baru, Rekord, Kelola Siswa'],
   ['3.55.2','2026-12-10','Foto dari HP dikirim bertahap: pratinjau kecil dulu, foto ringan (±3× lebih kecil) untuk dibaca AI, lalu foto tajam menyusul; di laptop pembaca tertulis Menunggu foto dari HP (bukan Laptop tidak aktif)'],
@@ -15652,7 +15653,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
   .nav-btns{overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
   .nav-btns::-webkit-scrollbar{display:none}
   .nav-btns>.nav-btn{flex:0 0 auto!important;min-width:62px}
-  .nav-btns>.nav-btn.kk-nav,.nav-btns>.nav-btn.kal-nav{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal;max-width:72px;padding:6px 4px}
+  .nav-btns>.nav-btn.kk-nav,.nav-btns>.nav-btn.kal-nav{display:flex!important}
   .nav-btn .kn-i{font-size:19px;line-height:1}
   #nav-fade{position:fixed;right:0;width:34px;pointer-events:none;z-index:1001;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(0,0,0,.10));display:none}
   #nav-fade.on{display:block}
@@ -15668,12 +15669,13 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
 </style>
 <script>
 (function(){
-  function label(b,t){ if(!b||b._kn) return; b._kn=1; b.innerHTML='<span class="kn-i">🧮</span><span class="kn-t">'+t+'</span>'; }
+  function label(b,t,ico,sh){ if(!b||b._kn2) return; b._kn2=1; b._kn=1; b.title=t; b.innerHTML='<span class="nb-t" data-s="'+sh+'">'+ico+t+'</span>'; } // v3.56.2: ikon garis seperti menu lain (tampil di sidebar mini)
+  var ICO_SPP='<svg viewBox="0 0 24 24" class="ui-ico" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M7 9h4M9 7v4M14 9h3M7.5 14.5l3 3M10.5 14.5l-3 3M14 15h3M14 18h3"></path></svg>', ICO_KAL='<svg viewBox="0 0 24 24" class="ui-ico" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h4"></path></svg>';
   function fade(){ var nb=document.querySelector('.nav-btns'); if(!nb) return; var f=document.getElementById('nav-fade');
     if(!f){ f=document.createElement('div'); f.id='nav-fade'; document.body.appendChild(f); nb.addEventListener('scroll',fade,{passive:true}); window.addEventListener('resize',fade); }
     var r=nb.getBoundingClientRect(), lebih=nb.scrollWidth-nb.clientWidth-nb.scrollLeft>4&&getComputedStyle(nb).position==='fixed';
     f.classList.toggle('on',lebih); if(lebih){ f.style.top=r.top+'px'; f.style.height=r.height+'px'; } }
-  function pasang(){ var nb=document.querySelector('.nav-btns'); if(!nb) return; label(nb.querySelector('.kk-nav'),'Kalkulator SPP'); label(nb.querySelector('.kal-nav'),'Kalkulator'); fade(); }
+  function pasang(){ var nb=document.querySelector('.nav-btns'); if(!nb) return; label(nb.querySelector('.kk-nav'),'Kalkulator SPP',ICO_SPP,'Kalk. SPP'); label(nb.querySelector('.kal-nav'),'Kalkulator',ICO_KAL,'Kalkulator'); fade(); }
   setTimeout(pasang,900); setInterval(pasang,3000);
 })();
 </script>
@@ -15975,7 +15977,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
 #page-surat .srh-k{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
 #page-surat .srh-c{flex:1 1 260px;border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:14px;background:#fff}
 #page-surat .srh-c p{margin:4px 0 10px;font-size:13px;color:var(--text2,#6b7280)}
-@media(max-width:700px){.nav-btns>.nav-btn.srt-nav{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal;max-width:76px;padding:6px 4px}}
+@media(max-width:700px){.nav-btns>.nav-btn.srt-nav{display:flex!important}}
 @media(min-width:701px){.nav-btn.srt-nav .kn-i{margin-right:4px}}
 </style>
 <script>
@@ -15988,7 +15990,7 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       ref.parentNode.insertBefore(pg,ref.nextSibling); $('srh-q').oninput=kwSuratHal;
       $('srh-isi').onclick=function(e){ var b=e.target.closest('[data-buka]'); if(!b) return; var r=(window._kwSuratDebug.semua()||[]).find(function(q){ return q.id===b.dataset.buka; }); if(r) kwSurat(r); }; }
     var nb=document.querySelector('.nav-btns'), r2=nb&&(nb.querySelector('.kal-nav')||nb.querySelector('.kk-nav')||nb.querySelector('.nav-btn[onclick*="siswaPindah"]'));
-    if(r2&&!nb.querySelector('.srt-nav')){ var b=document.createElement('button'); b.className='nav-btn srt-nav'; b.type='button'; b.setAttribute('onclick',"showPage('surat')"); b.innerHTML='<span class="kn-i">✉</span><span class="kn-t">Surat Keterangan</span>'; try{ b.style.order=getComputedStyle(r2).order; }catch(e){} r2.parentNode.insertBefore(b,r2.nextSibling); }
+    if(r2&&!nb.querySelector('.srt-nav')){ var b=document.createElement('button'); b.className='nav-btn srt-nav'; b.type='button'; b.setAttribute('onclick',"showPage('surat')"); b.title='Surat Keterangan'; b.innerHTML='<span class="nb-t" data-s="Surat"><svg viewBox="0 0 24 24" class="ui-ico" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>Surat Keterangan</span>'; try{ b.style.order=getComputedStyle(r2).order; }catch(e){} r2.parentNode.insertBefore(b,r2.nextSibling); }
     var _sp=window.showPage; if(typeof _sp==='function'&&!_sp._srt){ var g=function(p){ var r=_sp.apply(this,arguments); if(p==='surat'){ kwSuratHal(); var h=document.querySelector('.navbar h1'); if(h) h.textContent='Surat Keterangan'; } return r; }; g._srt=1; window.showPage=g; }
   }
   window.kwSuratHal=function(){ var w=$('srh-isi'); if(!w||!window._kwSuratDebug) return; var q=(($('srh-q')||{}).value||'').toLowerCase(), L=_kwSuratDebug.semua().filter(function(r){ return !q||String(r.nama).toLowerCase().indexOf(q)>=0||String(r.nomor).toLowerCase().indexOf(q)>=0; });
