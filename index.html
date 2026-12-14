@@ -11345,8 +11345,8 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     if(MODE==='log'){ var lw=$('bt-log-list'); if(lw) lw.innerHTML=logHtml(); return; } // v3.42: Log jadi tab sendiri
     var wrap=$('bt-list'); if(!wrap) return;
     var n=counts();
-    $('bt-tabs').innerHTML=[['all','Semua',n.all],['ok','Siap dibuat',n.ok],['warn','Perlu dicek',n.warn],['done','Selesai',n.done],['last','🕘 Last Entry',LAST.length]].map(function(t){
-      return '<span class="bt-tab'+(TAB===t[0]?' on':'')+'" onclick="btTab(\''+t[0]+'\')">'+t[1]+'<i>'+t[2]+'</i></span>';
+    $('bt-tabs').innerHTML=[['all','Semua',n.all],['ok','Siap dibuat',n.ok],['warn','Perlu dicek',n.warn],['done','Selesai',n.done],['last','🕘 Last Entry',null]].map(function(t){
+      return '<span class="bt-tab'+(TAB===t[0]?' on':'')+'" onclick="btTab(\''+t[0]+'\')">'+t[1]+(t[2]==null?'':'<i>'+t[2]+'</i>')+'</span>';
     }).join('')+'<span class="bt-note">💾 Bukti yang belum dibuat kuitansinya tersimpan di browser ini (aman saat refresh).</span>';
     if(TAB==='log'){ wrap.innerHTML=logHtml(); return; }
     if(TAB==='last'){ wrap.innerHTML=lastHtml(); return; }
@@ -11587,17 +11587,42 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     LAST=LAST.slice(0,2); leSimpanDB();
   }
   function leDrive(c){ var e=LAST.filter(function(x){return x.id===c.id;})[0]; if(!e||!c.drive||!c.drive.length) return; e.driveUrl=c.drive[0].url; e.folder=c.drive[0].folder||''; leSimpanDB(); }
+  // v3.57: Last Entry Bukti Transfer = daftar teks per tanggal transfer, diambil dari kuitansi (tidak hilang) — termasuk transfer dari Buku Kas
+  var LTQ='', LTR='30', LTU='tf', LTOPEN={};
+  function ltData(){ var rw=getRiwayat()||[], A=[];
+    rw.forEach(function(r){ var b=r.buktiTf, bk=!!(r.bukuKas&&r.metode==='Transfer'); if(!b&&!bk) return;
+      var tg=(b&&b.tglTf)||(r.bukuKas&&r.bukuKas.tgl)||r.tanggal||'', w=r.id>1e12?Math.floor(r.id):0;
+      A.push({r:r,tg:tg,jam:(b&&b.jam)||'',bank:(b&&b.bank)||'',url:(b&&b.driveUrl)||'',bk:!!(r.bukuKas||(b&&b.sumber==='Buku Kas')),w:w}); });
+    return A; }
+  function ltFoto(r){ for(var i=0;i<LAST.length;i++){ if((LAST[i].recIds||[]).indexOf(r.id)>=0&&LAST[i].imgs&&LAST[i].imgs[0]) return i; } return -1; }
+  function ltList(){
+    var A=ltData(), q=String(LTQ||'').trim(), batas=LTR==='all'?'':new Date(Date.now()-parseInt(LTR,10)*864e5).toISOString().slice(0,10);
+    if(!A.length) return '<div class="bt-empty">Belum ada. Setelah kuitansi dibuat dari bukti transfer (atau baris Transfer di Buku Kas), daftarnya muncul di sini per tanggal transfer.</div>';
+    var akhir=A.slice().sort(function(a,b){ return (b.tg+'|'+b.jam+'|'+b.w).localeCompare(a.tg+'|'+a.jam+'|'+a.w); })[0];
+    var h='<div class="lt-ban">📌<div><div class="bt-sub">Terakhir dikerjakan</div><b>Transfer tanggal '+esc(akhir.tg?tglPanjang(akhir.tg):'—')+'</b>'+(akhir.jam?' · jam '+esc(akhir.jam):'')+' · '+esc(akhir.r.nama||'')+
+      '<div class="bt-sub">'+(akhir.w?'diproses '+esc(new Date(akhir.w).toLocaleString('id-ID',{weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+' · ':'')+'lanjutkan dari transfer setelah tanggal ini</div></div></div>';
+    var L=A.filter(function(x){ if(batas&&(LTU==='tf'?x.tg:(x.w?new Date(x.w).toISOString().slice(0,10):x.tg))<batas) return false; if(!q) return true; return cocokNama(x.r.nama||'',q)||String(x.r.no||'').toLowerCase().indexOf(q.toLowerCase())>=0; });
+    var key=function(x){ return LTU==='tf'?x.tg:(x.w?new Date(x.w-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10):x.tg); };
+    var G={}, K=[]; L.forEach(function(x){ var k=key(x)||''; if(!G[k]){ G[k]=[]; K.push(k); } G[k].push(x); });
+    K.sort().reverse();
+    if(!K.length) return h+'<div class="bt-empty">Tidak ada yang cocok.</div>';
+    K.forEach(function(k,gi){ var X=G[k].sort(function(a,b){ return (b.jam+'|'+b.w).localeCompare(a.jam+'|'+a.w); }), tot=X.reduce(function(a,x){ return a+(Number(x.r.nominalBayar||x.r.totalDibayar)||0); },0);
+      var buka=gi===0||LTOPEN[k]||(gi===1&&X.length<=1), tampil=buka?X:X.slice(0,gi===1?1:0);
+      h+='<div class="lt-box"><div class="lt-dh"><b>'+esc(k?tglPanjang(k):'Tanpa tanggal')+'</b><span>'+X.length+' kuitansi · '+rp(tot)+'</span></div>';
+      tampil.forEach(function(x){ var r=x.r, fi=ltFoto(r);
+        h+='<div class="lt-r"><span class="lt-jam">'+esc(x.jam||'—')+'</span><span class="lt-nm"><b>'+esc(r.nama||'')+'</b>'+(r.kelas?' · '+esc(r.kelas):'')+(x.bk?' <span class="lt-bk">dari Buku Kas</span>':'')+'<div class="bt-sub">'+esc(r.bayarLabel||r.tipe||'')+'</div></span><span>'+esc(x.bank||'')+'</span><b>'+rp(Number(r.nominalBayar||r.totalDibayar)||0)+'</b>'+
+          '<span class="lt-no" onclick="openTrxModal('+r.id+')" title="Lihat kuitansi">✓ '+esc(r.no||'')+'</span><span class="lt-ac">'+(fi>=0?'<span class="bt-b sm" onclick="leZoom('+fi+')">📷 Foto</span>':'')+(x.url?'<a class="bt-b sm" href="'+esc(x.url)+'" target="_blank" rel="noopener" style="text-decoration:none">☁'+(fi>=0?'':' Drive')+'</a>':(r.buktiTf?'<span class="w" style="font-size:12px">belum di Drive</span>':'<span class="tf-nob">belum ada bukti</span>'))+'</span></div>'; });
+      if(!buka) h+='<div class="lt-more" onclick="ltBuka(\''+k+'\')">▸ '+(tampil.length?(X.length-tampil.length)+' lainnya':'tampilkan '+X.length)+'</div>';
+      h+='</div>'; });
+    return h; }
   function lastHtml(){
-    if(!LAST.length) return '<div class="bt-empty">Belum ada. Setelah kuitansi dibuat dari bukti transfer, 2 entry terakhir muncul di sini.</div>';
-    return LAST.map(function(e,i){
-      var f=String(e.folder||'').replace(/^Bukti Transfer Yos Anugerah\//,'').replace(/\//g,' / ');
-      return '<div class="le-card">'+(e.imgs&&e.imgs[0]?'<img class="le-img" src="'+e.imgs[0]+'" onclick="leZoom('+i+')" title="Lihat foto">':'<div class="le-img"></div>')+
-        '<div style="flex:1;min-width:0"><div>'+(i===0?'<span class="le-new">Terbaru</span> ':'')+'<b>'+esc(e.siswa)+'</b>'+(e.kelas?' · '+esc(e.kelas):'')+'</div>'+
-        '<div class="bt-sub" style="margin:3px 0">Transfer '+esc(e.tanggal?tglFmt(e.tanggal):'—')+(e.bank?' · '+esc(e.bank):'')+' · <b>'+rp(e.nominal)+'</b>'+(e.jenis?' · '+esc(e.jenis):'')+'</div>'+
-        '<div style="color:#2f7a55;font-size:12.5px">✓ Kuitansi '+esc(e.no.join(', ')||'—')+' · '+(e.driveUrl?'☁ Drive: '+esc(f):'<span style="color:#b4581a">belum di Drive</span>')+'</div>'+
-        '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="bt-b sm" onclick="leZoom('+i+')">🔍 Lihat foto</span>'+(e.driveUrl?'<a class="bt-b sm" href="'+esc(e.driveUrl)+'" target="_blank" rel="noopener" style="text-decoration:none">☁ Buka di Drive</a>':'')+(e.recIds.length?'<span class="bt-b sm" onclick="leKw('+i+')">🧾 Lihat kuitansi</span>':'')+'</div></div></div>';
-    }).join('')+'<div class="bt-note">Hanya 2 entry terakhir yang disimpan di aplikasi ini. Entry baru masuk → yang paling lama hilang dari tab ini (foto tetap di Drive).</div>';
-  }
+    return '<div class="lt-flt"><input id="lt-q" placeholder="🔍 Cari nama / no kuitansi" value="'+esc(LTQ)+'" oninput="ltCari(this.value)">'+
+      '<select onchange="ltSet(\'u\',this.value)"><option value="tf"'+(LTU==='tf'?' selected':'')+'>Urut: tanggal transfer</option><option value="w"'+(LTU==='w'?' selected':'')+'>Urut: tanggal diproses</option></select>'+
+      '<select onchange="ltSet(\'r\',this.value)"><option value="30"'+(LTR==='30'?' selected':'')+'>Tampilkan: 30 hari terakhir</option><option value="90"'+(LTR==='90'?' selected':'')+'>90 hari terakhir</option><option value="all"'+(LTR==='all'?' selected':'')+'>Semua</option></select></div>'+
+      '<div id="lt-list">'+ltList()+'</div><div class="bt-note">Daftar diambil dari kuitansi yang dibuat dari bukti transfer & baris Transfer Buku Kas — tidak hilang. 📷 Foto untuk 2 bukti terbaru; yang lain dibuka dari ☁ Drive.</div>'; }
+  window.ltCari=function(v){ LTQ=v; var l=$('lt-list'); if(l) l.innerHTML=ltList(); };
+  window.ltSet=function(k,v){ if(k==='u') LTU=v; else LTR=v; LTOPEN={}; var l=$('lt-list'); if(l) l.innerHTML=ltList(); };
+  window.ltBuka=function(k){ LTOPEN[k]=1; var l=$('lt-list'); if(l) l.innerHTML=ltList(); };
   window.leZoom=function(i){ var e=LAST[i]; if(!e||!e.imgs||!e.imgs[0]) return; var z=$('bt-zoom'); z.querySelector('img').src=e.imgs[0]; z.style.display='flex'; };
   window.leKw=function(i){ var e=LAST[i]; if(!e||!e.recIds.length) return; if(typeof openTrxModal==='function') openTrxModal(e.recIds[e.recIds.length-1]); };
   window._leDebug={L:function(){return LAST;}};
@@ -11854,7 +11879,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       else if(st!=='done'){
         var diQ=(typeof Q!=='undefined'?Q:[]).some(function(c){ return c.state==='ok'&&(c.rows||[]).some(function(x){ return x.nama===r.nama&&!x.doneNo; }); });
         if(diQ){ r.diAntrian=true; cek('Ada di antrian Bukti Transfer — buat dari sana agar foto bukti ikut tersimpan'); }
-        else if(!r.metodeOk) cek('Transfer, belum ada di aplikasi — cek dulu bukti TF-nya');
+        else if(!r.metodeOk&&!bkTfAda(r)) cek('Transfer, belum ada di aplikasi — cek dulu bukti TF-nya (atau 📎 tempel bukti TF)');
       }
     }
     r.status=st;
@@ -12013,6 +12038,74 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   function bkSatuBungkus(){ ['bkSet','bkSiswa','bkBulan','bkKelasOk','bkLewat','bkPilih','bkCoret','bkBukanKeluar'].forEach(function(n){ var f=window[n]; if(typeof f!=='function'||f._satu) return;
     var g=function(id){ var lama=BK_SATU; BK_SATU=bkTerkait(id); try{ return f.apply(this,arguments); } finally{ BK_SATU=lama; } }; g._satu=1; window[n]=g; }); }
   setTimeout(bkSatuBungkus,0);
+  // ---------- v3.57: 📎 bukti transfer langsung di baris Transfer Buku Kas (tidak masuk antrian Bukti TF, tidak dibaca AI) ----------
+  var BKTF_T=null, BKTF_UP={}; // {pid,i} baris yang menunggu foto (menu terbuka → Ctrl+V)
+  function bkTfAda(r){ return !!(r&&r.tf&&((r.tf.imgs&&r.tf.imgs.length)||(r.tf.drive&&r.tf.drive.length))); }
+  function bkTfPerlu(r){ return !!(r&&r.tf&&r.tf.imgs&&r.tf.imgs.length&&!(r.tf.drive&&r.tf.drive.length)); }
+  function bkTfCell(pg,r,i){
+    if(r.metode!=='Transfer') return '<td class="bt-sub" style="white-space:nowrap">— (tunai)</td>';
+    if(!bkTfAda(r)&&r.status==='ada'&&r.lewatBT) return '<td class="bt-sub" style="white-space:normal;min-width:150px">✓ sudah ada lewat Bukti Transfer'+(r.lewatBT!=='ya'?'<div>'+esc(r.lewatBT)+' (tidak perlu foto lagi)</div>':'')+'</td>';
+    var t=r.tf, a='\''+pg.id+'\','+i;
+    if(bkTfAda(r)){ var im=t.imgs&&t.imgs[0], n=(t.imgs&&t.imgs.length)||(t.drive&&t.drive.length)||0, drv=t.drive&&t.drive.length;
+      var st=(t.st==='up'&&BKTF_UP[t.id])?'<span class="bt-sub"><span class="bt-spin"></span> ke Drive…</span>':(t.st==='err'||t.st==='up')&&!drv?'<span class="bt-sub w">✗ Drive: '+esc(t.err||'terputus')+' · <a href="javascript:void 0" onclick="bkTfDrive('+a+',1)">coba lagi</a></span>':drv?'<span style="color:#2f7a55">☁ di Drive</span>':r.doneNo?'<span class="w">belum di Drive</span>':'<span class="bt-sub">ke Drive setelah kuitansi dibuat</span>';
+      return '<td class="bk-tfc" style="min-width:170px;white-space:normal">'+(im?'<img class="bk-tfth" src="'+im.url+'" onclick="bkTfLihat('+a+')" title="Lihat bukti TF">':'')+'<span style="color:#2f7a55;font-weight:600">✓ '+n+' foto</span> · '+st+
+        '<div class="bt-sub" style="margin-top:3px"><a href="javascript:void 0" onclick="bkTfLihat('+a+')">🔍 lihat</a> · <a href="javascript:void 0" onclick="bkTfMenu(this,'+a+',event)">ganti</a> · <a href="javascript:void 0" onclick="bkTfHapus('+a+')">hapus</a></div></td>'; }
+    return '<td class="bk-tfc" style="min-width:150px"><span class="bk-tfb" onclick="bkTfMenu(this,'+a+',event)" title="Tempel foto bukti transfer untuk baris ini">📎 Tambah bukti TF ▾</span></td>';
+  }
+  window.bkTfMenu=function(el,id,i,e){ if(e) e.stopPropagation(); bkTfTutup(); var p=bkP(id); if(!p||!p.rows[i]) return; BKTF_T={pid:id,i:i};
+    var m=document.createElement('div'); m.className='bk-tfm'; m.id='bk-tfm';
+    m.innerHTML='<div data-k="cam">📷 Ambil foto (kamera)</div><div data-k="gal">🖼 Pilih dari galeri</div><div data-k="pc">📁 Pilih file di PC</div><div class="bt-sub" style="cursor:default">bisa juga Ctrl+V tempel screenshot</div>';
+    document.body.appendChild(m); var rc=el.getBoundingClientRect(); m.style.left=Math.max(6,Math.min(innerWidth-236,rc.left))+'px'; m.style.top=(rc.bottom+4+(window.scrollY||0))+'px';
+    m.addEventListener('click',function(ev){ ev.stopPropagation(); var k=ev.target.closest('[data-k]'); if(!k) return; k=k.getAttribute('data-k');
+      var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; if(k==='cam') inp.setAttribute('capture','environment'); if(k!=='cam') inp.multiple=true; inp.style.display='none'; document.body.appendChild(inp);
+      var tg=BKTF_T; inp.onchange=function(){ var F=[].slice.call(inp.files||[]); inp.remove(); if(F.length&&tg) bkTfPasang(tg.pid,tg.i,F); }; bkTfTutup(true); inp.click(); }); };
+  function bkTfTutup(simpanTarget){ var m=$('bk-tfm'); if(m) m.remove(); if(!simpanTarget) BKTF_T=null; }
+  document.addEventListener('click',function(e){ if(e.target.closest&&(e.target.closest('#bk-tfm')||e.target.closest('.bk-tfb'))) return; if($('bk-tfm')) bkTfTutup(); });
+  window.addEventListener('paste',function(e){ if(!BKTF_T||!$('bk-tfm')) return; var it=[].slice.call((e.clipboardData&&e.clipboardData.items)||[]).filter(function(x){ return x.type&&x.type.indexOf('image/')===0; }); if(!it.length) return;
+    e.preventDefault(); e.stopImmediatePropagation(); var tg=BKTF_T; bkTfTutup(); bkTfPasang(tg.pid,tg.i,it.map(function(x){ return x.getAsFile(); }).filter(Boolean)); },true);
+  function bkTfPasang(id,i,files){ var p=bkP(id), r=p&&p.rows[i]; if(!r) return;
+    Promise.all(files.map(function(f){ return prepImage(f).catch(function(){ return null; }); })).then(function(L){ L=L.filter(Boolean); if(!L.length){ alert('File bukan gambar.'); return; }
+      var ganti=bkTfAda(r);
+      r.tf={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),imgs:L.map(function(x){ return {url:x.url,mime:x.mime}; }),w:new Date().toISOString(),fbn:0};
+      r._pilihAuto=true; bkEvalRow(p,r);
+      btLog(ganti?'Bukti TF diganti (buku kas)':'Bukti TF ditempel (buku kas)',null,{siswa:r.nama||r.aiNama||'',no:r.doneNo||'',ket:'Buku '+p.jenjang+' · '+L.length+' foto',nominal:0,tglTf:r.tgl||''});
+      simpanBK(); bkRender(); setTimeout(bkTfAuto,50); }); }
+  window.bkTfLihat=function(id,i){ var p=bkP(id), r=p&&p.rows[i], t=r&&r.tf; if(!t) return;
+    if(t.imgs&&t.imgs.length) return kwGaleri(t.imgs.map(function(x){ return x.url; }),0,'Bukti TF · '+(r.nama||r.aiNama||''));
+    if(t.drive&&t.drive[0]) window.open(t.drive[0].url,'_blank','noopener'); };
+  window.bkTfHapus=function(id,i){ var p=bkP(id), r=p&&p.rows[i], t=r&&r.tf; if(!t) return;
+    if(!confirm('Hapus foto bukti TF '+(r.nama||r.aiNama||'')+' dari baris ini?'+(t.drive&&t.drive.length?'\n\nFile di Google Drive tetap ada; link di kuitansi dilepas.':''))) return;
+    bkTfFbHapus(t); if(r.doneNo){ var rw=getRiwayat(), ub=0; rw.forEach(function(x){ if(x.no===r.doneNo&&x.buktiTf&&x.buktiTf.sumber==='Buku Kas'&&x.buktiTf.sig==='bk:'+t.id){ delete x.buktiTf; ub++; } }); if(ub) setRiwayat(rw); }
+    btLog('Bukti TF dihapus (buku kas)',null,{siswa:r.nama||r.aiNama||'',no:r.doneNo||'',ket:'Buku '+p.jenjang,nominal:0,tglTf:r.tgl||''});
+    r.tf=null; r._pilihAuto=true; bkEvalRow(p,r); simpanBK(); bkRender(); };
+  function bkTfFbHapus(t){ try{ if(FB.on&&t&&t.id) for(var k=0;k<Math.max(4,(t.imgs||[]).length);k++) fbCol('foto').doc('tf_'+t.id+'_'+k).delete().catch(function(){}); }catch(e){} if(FB.tfOk) delete FB.tfOk[t.id]; }
+  function bkTfJalur(t){ return jalurTF({tanggal:t}); }
+  window.bkTfDrive=function(id,i,manual){ var p=bkP(id), r=p&&p.rows[i], t=r&&r.tf; if(!t||!t.imgs||!t.imgs.length||BKTF_UP[t.id]) return;
+    if(t.drive&&t.drive.length&&!manual) return;
+    if(!ls(DRV_URL)){ if(manual) alert('Isi dulu URL penyimpanan Google Drive di ⚙ Pengaturan AI.'); return; }
+    var s=(r.nama||r.aiNama||'Tanpa nama').split('(')[0].trim(), n=t.imgs.length, hasil=[], k=0, tg=r.tgl||today();
+    t.st='up'; t.err=''; BKTF_UP[t.id]=1; bkRender();
+    (function next(){
+      if(k>=n){ delete BKTF_UP[t.id]; t.drive=hasil; t.st='ok'; t.dw=new Date().toISOString(); bkTfFbHapus(t); t.fbn=0; bkTfRekam(p,r);
+        btLog('Bukti TF ke Drive (buku kas)',null,{siswa:s,no:r.doneNo||'',ket:'Buku '+p.jenjang+' · '+n+' foto',url:hasil[0]&&hasil[0].url,nominal:0,tglTf:r.tgl||''}); simpanBK(); bkRender(); return; }
+      var im=t.imgs[k], b64=String(im.url||'').split(',')[1]||'';
+      var nama=(s+' · '+rp(Number(r.bayar)||0)+(r.doneNo&&r.doneNo!=='tersimpan'?' · '+r.doneNo:' · buku kas')+(n>1?' ('+(k+1)+')':'')+'.jpg').replace(/\s+/g,' ');
+      drvKirim({action:'upload',data:b64,mime:im.mime||'image/jpeg',nama:nama,bulan:tg.slice(0,7),ket:'Bukti transfer (Buku Kas '+p.jenjang+') · '+s+' · '+(r.tgl?tglFmt(r.tgl):'')+(r.doneNo?' · '+r.doneNo:''),sub:['Bukti Transfer',s],jalur:bkTfJalur(tg)})
+        .then(function(j){ hasil.push({id:j.id,url:j.url,nama:j.nama,folder:j.folder}); k++; next(); })
+        .catch(function(e){ delete BKTF_UP[t.id]; t.st='err'; t.err=e.message; bkRender(); });
+    })(); };
+  // link bukti di kuitansi (riwayat): sumber Buku Kas, tanggal = tanggal buku
+  function bkTfRekam(p,r){ var t=r.tf; if(!r.doneNo||!t||!t.drive||!t.drive.length) return; var rw=getRiwayat(), ub=0;
+    rw.forEach(function(x){ if(x.no!==r.doneNo) return; if(x.buktiTf&&x.buktiTf.sumber!=='Buku Kas') return;
+      x.buktiTf={sumber:'Buku Kas',sig:'bk:'+t.id,jenjang:p.jenjang,tglTf:r.tgl||x.tanggal||'',nominalTf:Number(r.bayar)||0,bank:'',jam:'',driveUrl:t.drive[0].url,driveUrls:t.drive.map(function(d){ return d.url; })}; ub++; });
+    if(ub) setRiwayat(rw); }
+  // otomatis ke Drive setelah kuitansi dibuat (bukan di HP mode lihat saja)
+  function bkTfAuto(){ if(!ls(DRV_URL)) return; try{ if(window.kwHpLihat&&window.kwHpLihat()) return; }catch(e){}
+    BK.forEach(function(p){ (p.rows||[]).forEach(function(r,i){ var t=r.tf; if(!t) return; if(t.st==='up'&&!BKTF_UP[t.id]) t.st='';
+      if(r.doneNo&&bkTfPerlu(r)&&!t.st) bkTfDrive(p.id,i);
+      else if(r.doneNo&&t.drive&&t.drive.length&&!t.rek){ t.rek=1; bkTfRekam(p,r); } }); }); }
+  window.bkTfSemuaDrive=function(id){ var p=bkP(id); if(!p) return; if(!ls(DRV_URL)){ alert('Isi dulu URL penyimpanan Google Drive di ⚙ Pengaturan AI.'); return; } p.rows.forEach(function(r,i){ if(bkTfPerlu(r)) bkTfDrive(id,i,1); }); };
+  window._bkTfDebug={pasang:function(id,i,f){ return bkTfPasang(id,i,f); },auto:function(){ bkTfAuto(); },T:function(){ return BKTF_T; }};
   function bkCard(pg){
     var h='<div class="bt-card bk-card" id="'+pg.id+'">';
     h+='<div class="bk-head">'+(pg.img?'<span class="bk-tw"><img class="bk-thumb" data-th="'+pg.id+'" src="'+kwThumb(pg)+'" onclick="bkZoom(\''+pg.id+'\',0)" title="Klik untuk memperbesar">'+(pg.imgs&&pg.imgs.length>1?'<span class="bk-nf">1/'+pg.imgs.length+'</span>':'')+'</span>':'<div class="bk-thumb"></div>')+
@@ -12027,20 +12120,21 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     if(pg.jSaran) h+='<div class="bt-q" style="background:#fdeaea;border:1px solid #f5c2c2;color:#b33a3a;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">⚠ Kelas di halaman ini kebanyakan <b>'+esc(pg.jSaran)+'</b>, tapi dimasukkan sebagai buku <b>'+esc(pg.jenjang)+'</b>. <span class="bt-b sm pri" onclick="bkGantiJenjang(\''+pg.id+'\',\''+pg.jSaran+'\')">Ganti ke buku '+esc(pg.jSaran)+'</span> <span class="bt-b sm" onclick="bkGantiJenjang(\''+pg.id+'\',\''+pg.jenjang+'\')">Tetap '+esc(pg.jenjang)+'</span></div>';
     h+='<div class="bt-meta">'+pg.rows.length+' baris terbaca · <span class="bt-st ok">'+n.siap+' siap</span> <span class="bt-st warn">'+n.cek+' perlu dicek</span> <span class="bt-st done">'+(n.coret+n.ada)+' sudah diinput</span> <span class="bt-st done">'+n.manual+' manual</span>'+(n.done?' <span class="bt-st ok">'+n.done+' dibuat</span>':'')+'</div>';
     h+='<div class="bk-sth"><div class="bk-sth-in"></div></div></div><div>';
-    h+='<div class="bk-tbl-wrap"><table class="bt-logt bk-tbl"><thead><tr><th style="width:26px"><input type="checkbox" title="Pilih semua yang siap" onchange="bkPilihSemua(\''+pg.id+'\',this.checked)"></th><th>Tanggal</th><th>Dari buku</th><th style="min-width:190px">Siswa</th><th>Bulan SPP · tagihan</th><th>Dibayar</th><th>Metode</th><th style="min-width:170px">Status</th></tr></thead><tbody>';
+    h+='<div class="bk-tbl-wrap"><table class="bt-logt bk-tbl"><thead><tr><th style="width:26px"><input type="checkbox" title="Pilih semua yang siap" onchange="bkPilihSemua(\''+pg.id+'\',this.checked)"></th><th>Tanggal</th><th>Dari buku</th><th style="min-width:190px">Siswa</th><th>Bulan SPP · tagihan</th><th>Dibayar</th><th>Metode</th><th style="min-width:150px">Bukti TF</th><th style="min-width:170px">Status</th></tr></thead><tbody>';
     var lastT=null, lastL=1, nUrut=0;
     pg.rows.forEach(function(r,i){
       var dis=(r.status==='done'), disCk=(r.status==='done'||r.status==='manual'||r.status==='pindah'), s=r.nama?siswaByNama(r.nama):null;
       if(r.tgl!==lastT){ if(lastT!==null) h+=bkJumlahRow(pg,lastT); lastT=r.tgl; lastL=r.lembar||1; nUrut=0;
         var RT=pg.rows.filter(function(x){return x.tgl===r.tgl;}), per={}; RT.forEach(function(x){ var l=x.lembar||1; per[l]=(per[l]||0)+1; });
         var src=Object.keys(per).length>1||pg.nLembar>1?Object.keys(per).map(function(l){return 'lembar '+l+' · '+per[l]+' baris';}).join(' + '):RT.length+' baris';
-        h+='<tr class="bk-day"><td colspan="8">'+(r.tgl?esc(hariTgl(r.tgl)):'⚠ Tanpa tanggal (lanjutan halaman sebelumnya) — isi tanggal di baris, atau baca dulu foto sebelumnya')+' <span class="bk-src">'+esc(src)+'</span>'+(r.tglDariSebelum?' <span class="bk-ljt">tanggal dari foto sebelumnya — ubah di kolom Tanggal bila salah</span>':'')+'</td></tr>'; }
-      else if((r.lembar||1)!==lastL){ lastL=r.lembar||1; h+='<tr class="bk-lanj" onclick="bkZoom(\''+pg.id+'\','+(lastL-1)+')" title="Klik untuk melihat foto '+lastL+'" style="cursor:pointer"><td colspan="8">↳ lanjutan di lembar '+lastL+' (foto '+lastL+') — tanggal tetap '+esc(tglFmt(r.tgl))+(pg.imgs&&pg.imgs.length>=lastL?' <span class="bk-lf">🔍 Lihat foto '+lastL+'</span>':'')+'</td></tr>'; }
+        h+='<tr class="bk-day"><td colspan="9">'+(r.tgl?esc(hariTgl(r.tgl)):'⚠ Tanpa tanggal (lanjutan halaman sebelumnya) — isi tanggal di baris, atau baca dulu foto sebelumnya')+' <span class="bk-src">'+esc(src)+'</span>'+(r.tglDariSebelum?' <span class="bk-ljt">tanggal dari foto sebelumnya — ubah di kolom Tanggal bila salah</span>':'')+'</td></tr>'; }
+      else if((r.lembar||1)!==lastL){ lastL=r.lembar||1; h+='<tr class="bk-lanj" onclick="bkZoom(\''+pg.id+'\','+(lastL-1)+')" title="Klik untuk melihat foto '+lastL+'" style="cursor:pointer"><td colspan="9">↳ lanjutan di lembar '+lastL+' (foto '+lastL+') — tanggal tetap '+esc(tglFmt(r.tgl))+(pg.imgs&&pg.imgs.length>=lastL?' <span class="bk-lf">🔍 Lihat foto '+lastL+'</span>':'')+'</td></tr>'; }
       var stt=BK_ST[r.status]||['warn',r.status]; if(r.dicatat) stt=['done','Sudah dicatat (dilewati)'];
       var lwH=(r.status!=='done'&&r.status!=='coret'&&r.status!=='ada')?' <span class="bk-lww"><span class="bk-lw" onclick="bkLwBuka(this,event)" title="Sudah dicatat? lewati baris ini">⋯</span><span class="bk-lwb" onclick="bkLewat(\''+pg.id+'\','+i+')">✓ Sudah dicatat, lewati</span></span>':'';
       if(r.dobel&&r.status!=='done') lwH+=' <span class="bk-dob" title="Mungkin dobel: nama, item &amp; nominal sama sudah ada di '+esc(r.dobel)+'">⚠</span>';
       if(r.status==='ada'&&r.lewatBT) stt=['done','Sudah diinput lewat Bukti Transfer'+(r.lewatBT!=='ya'?' · '+r.lewatBT:'')];
       else if(r.status==='cek'&&r.diAntrian) stt=['warn','Ada di antrian Bukti Transfer'];
+      else if(r.status==='siap'&&r.metode==='Transfer'&&!bkTfAda(r)) stt=['warn','Siap · belum ada bukti'];
       else if(r.status==='cek'&&r.metode==='Transfer'&&!r.metodeOk&&!r.doneNo&&r.note.some(function(x){return /belum ada di aplikasi/.test(x);})) stt=['warn','Transfer, belum ada di aplikasi'];
       var noB=parseInt(r.no,10); nUrut=(noB>nUrut)?noB:nUrut+1; h+='<tr class="bk-r bk-'+r.status+'">';
       h+='<td><input type="checkbox" '+(r.pilih&&!disCk?'checked':'')+(disCk?' disabled':'')+' onchange="bkPilih(\''+pg.id+'\','+i+',this.checked)"></td>';
@@ -12050,6 +12144,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       h+='<td style="white-space:nowrap">'+pilBulan('bkBulan(\''+pg.id+'\','+i+',\'dari\',this.value)',r.dari,!!(dis||r.jenis!=='SPP'))+' → '+pilBulan('bkBulan(\''+pg.id+'\','+i+',\'sampai\',this.value)',r.sampai,!!(dis||r.jenis!=='SPP'))+''+'<div class="bt-sub">'+(r.tagihan?'Tagihan '+rp(r.tagihan):'')+(r.taLalu?' · <span style="color:#b4581a">tahun ajaran lalu</span>':'')+'</div></td>';
       h+='<td><input type="number" value="'+(r.bayar||'')+'" onchange="bkSet(\''+pg.id+'\','+i+',\'bayar\',this.value)"'+(dis?' disabled':'')+' style="width:110px">'+(r.mode==='cicil'&&r.tagihan?'<div class="bt-sub w">cicil · sisa '+rp(r.tagihan-r.bayar-(Number(r.potongan)||0))+'</div>':'')+(r.jenis==='SPP'||!r.jenis?'<div class="bt-sub" style="margin-top:3px">potongan <input type="number" min="0" value="'+(r.potongan||'')+'" placeholder="0" onchange="bkSet(\''+pg.id+'\','+i+',\'pot\',this.value)"'+(dis?' disabled':'')+' style="width:86px!important;padding:2px 5px!important;font-size:11.5px!important"></div>':'')+'</td>';
       h+='<td><select onchange="bkSet(\''+pg.id+'\','+i+',\'metode\',this.value)"'+(dis?' disabled':'')+'><option value="Kas"'+(r.metode==='Kas'?' selected':'')+'>Kas (tunai)</option><option value="Transfer"'+(r.metode==='Transfer'?' selected':'')+'>Transfer</option></select></td>';
+      h+=bkTfCell(pg,r,i);
       if(r.status==='pindah') h+='<td class="bk-stc"><span class="bt-b sm bk-pnd" onclick="bkPindah(\''+pg.id+'\','+i+')" title="Buat kuitansi di menu Siswa Pindah">🚪 Kuitansi Pindah →</span><div class="bt-sub" style="white-space:normal">Siswa keluar — dibuat di menu Siswa Pindah (tidak ikut massal)</div></td>'; else
       h+=r.status==='manual'?'<td class="bk-stc"><span class="bt-b sm bk-man" onclick="bkManual(\''+pg.id+'\','+i+')" title="Buat kuitansi manual untuk siswa ini">✋ Manual · '+esc(JENIS_LBL_BK(r.jenis))+' →</span>'+lwH+'<div class="bt-sub" style="white-space:normal">Bukan SPP — klik untuk buat kuitansi manual (tidak ikut massal)</div></td>':'<td class="bk-stc"><span class="bt-st '+stt[0]+'">'+esc(stt[1])+(r.doneNo?' '+esc(r.doneNo):'')+'</span>'+(r.status!=='done'&&r.status!=='coret'&&r.status!=='ada'?' <span class="bt-b sm'+(r.status==='manual'?'':' pri')+' bk-isi" onclick="bkIsi(\''+pg.id+'\','+i+')" title="Isi form Kwitansi untuk siswa ini (bisa tambah item lain)">Isi ke Kuitansi</span>'+lwH:'')+(r.coretRagu&&r.status!=='done'?'<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap"><a href="javascript:void 0" class="bt-sub" onclick="bkCoret(\''+pg.id+'\','+i+',\'sudah\')" title="Lewati baris ini (misalnya sudah diinput dengan nama/bulan lain)">Lewati, sudah diinput</a></div>':'')+(r.kelasBeda&&r.status!=='done'?'<div style="margin-top:4px"><span class="bt-b sm bk-isi" onclick="bkKelasOk(\''+pg.id+'\','+i+')" title="AI salah baca kelas di buku — pakai kelas di data siswa">✓ Kelas data benar ('+esc(r.kelasBeda)+')</span></div>':'')+(r.dicatat?' <a href="javascript:void 0" class="bt-sub" onclick="bkLewat(\''+pg.id+'\','+i+',\'batal\')">batal</a>':'')+(r.status==='coret'&&!r.dicatat?' <a href="javascript:void 0" class="bt-sub" onclick="bkCoret(\''+pg.id+'\','+i+',\'belum\')">Belum diinput?</a>':'')+(r.note&&r.note.length?'<div class="bt-sub'+(r.status==='cek'||r.status==='err'?' w':'')+'" style="white-space:normal">'+r.note.map(esc).join('<br>')+'</div>':'')+'</td>';
       h+='</tr>';
@@ -12068,7 +12163,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   function bkJumlahRow(pg,tgl){
     var K=bkKartuTgl(pg,tgl);
     if(K.length>1&&K[K.length-1]!==pg){ var nx=K[K.indexOf(pg)+1]||K[K.length-1];
-      return '<tr class="bk-sum"><td colspan="8"><div class="bk-sumbox bk-lanjut">↪ <b>'+esc(tglFmt(tgl).replace(/ \d{4}$/,''))+'</b> berlanjut di '+esc(bkNamaKartu(nx))+' — jumlah dicek di sana</div></td></tr>'; }
+      return '<tr class="bk-sum"><td colspan="9"><div class="bk-sumbox bk-lanjut">↪ <b>'+esc(tglFmt(tgl).replace(/ \d{4}$/,''))+'</b> berlanjut di '+esc(bkNamaKartu(nx))+' — jumlah dicek di sana</div></td></tr>'; }
     var j={kas:0,tf:0,tot:0}, b=null, cek='';
     K.forEach(function(p){ var x=bkJumlah(p,tgl); j.kas+=x.kas; j.tf+=x.tf; j.tot+=x.tot; var bb=(p.jml||{})[tgl]; if(bb&&(bb.tunai||bb.total||bb.transfer)) b=bb; });
     var lembar={}; pg.rows.forEach(function(r){ if(r.tgl===tgl) lembar[r.lembar||1]=1; }); var nl=Object.keys(lembar).length;
@@ -12078,7 +12173,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       if(bt){ var d1=bt-j.kas; parts.push('tunai '+rp(bt)+(d1?' (selisih '+rp(Math.abs(d1))+')':'')); if(d1) ok=false; }
       cek='<span class="bk-jcek '+(ok?'ok':'bad')+'">'+(ok?'✓ Sama dengan jumlah di buku: ':'⚠ Di buku: ')+parts.join(' · ')+(ok?'':' — cek baris')+'</span>';
     } else cek='<span class="bk-jcek none">jumlah di buku tidak terbaca</span>';
-    return '<tr class="bk-sum"><td colspan="8"><div class="bk-sumbox"><span>Jumlah <b>'+(tgl?esc(tglFmt(tgl).replace(/ \d{4}$/,'')):'tanpa tanggal')+'</b>'+(K.length>1?' <span class="bk-src">('+K.map(bkNamaKartu).join(' + ')+')</span>':'')+(nl>1?' <span class="bk-src">(lembar '+Object.keys(lembar).join(' + ')+')</span>':'')+'</span><span>Kas <b>'+rp(j.kas)+'</b></span><span>Transfer <b>'+rp(j.tf)+'</b></span><span class="bk-tot">'+rp(j.tot)+'</span>'+cek+'</div></td></tr>';
+    return '<tr class="bk-sum"><td colspan="9"><div class="bk-sumbox"><span>Jumlah <b>'+(tgl?esc(tglFmt(tgl).replace(/ \d{4}$/,'')):'tanpa tanggal')+'</b>'+(K.length>1?' <span class="bk-src">('+K.map(bkNamaKartu).join(' + ')+')</span>':'')+(nl>1?' <span class="bk-src">(lembar '+Object.keys(lembar).join(' + ')+')</span>':'')+'</span><span>Kas <b>'+rp(j.kas)+'</b></span><span>Transfer <b>'+rp(j.tf)+'</b></span><span class="bk-tot">'+rp(j.tot)+'</span>'+cek+'</div></td></tr>';
   }
   function bkKoreksi(p,r,apa,lama,baru){ if(String(lama==null?'':lama)===String(baru==null?'':baru)) return; btLog('Koreksi buku kas',null,{siswa:r.nama||r.aiNama,tglTf:r.tgl||'',nominal:Number(r.bayar)||0,ket:'Buku '+p.jenjang+' · '+apa+': '+(lama===''||lama==null?'(kosong)':lama)+' → '+(baru===''||baru==null?'(kosong)':baru)+' · tulisan: '+(r.aiNama+' ('+r.aiKelas+') '+r.ket).slice(0,80)}); }
 
@@ -12195,18 +12290,18 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   // v3.33.1: kartu selesai & aman di cloud
   function bkPunyaKw(p){ return (p.rows||[]).some(function(r){ return !!r.doneNo; }); }
   function bkPerlu(p){ return p.state!=='ok'||(p.rows||[]).some(function(r){ return r.status!=='done'&&r.status!=='coret'&&r.status!=='ada'; }); }
-  function bkAman(p){ var drv=!!(p.drive&&p.drive.length), sy=!(typeof _pendingCount!=='undefined'&&_pendingCount>0); return {drv:drv,sy:sy,ok:drv&&sy}; }
-  function bkKunci(p){ return bkPunyaKw(p)&&!bkAman(p).ok; }
+  function bkAman(p){ var drv=!!(p.drive&&p.drive.length), sy=!(typeof _pendingCount!=='undefined'&&_pendingCount>0), tf=!(p.rows||[]).some(bkTfPerlu); return {drv:drv,sy:sy,tf:tf,ok:drv&&sy&&tf}; }
+  function bkKunci(p){ return (bkPunyaKw(p)||(p.rows||[]).some(bkTfPerlu))&&!bkAman(p).ok; }
   window._bkAman=function(){ return {bkPerlu:bkPerlu,bkAman:bkAman,bkKunci:bkKunci}; };
-  function bkKunciPesan(p){ var a=bkAman(p), L=[]; if(!a.drv) L.push('foto & rekap belum disimpan ke Drive'); if(!a.sy) L.push('kuitansi belum tersync ke cloud'); return 'Kartu ini belum aman di cloud: '+L.join(' dan ')+'.\n\nSimpan dulu, baru kartu bisa ditutup/dihapus.'; }
+  function bkKunciPesan(p){ var a=bkAman(p), L=[]; if(!a.drv) L.push('foto & rekap belum disimpan ke Drive'); if(!a.sy) L.push('kuitansi belum tersync ke cloud'); if(!a.tf) L.push('foto bukti TF belum di Drive'); return 'Kartu ini belum aman di cloud: '+L.join(' dan ')+'.\n\nSimpan dulu, baru kartu bisa ditutup/dihapus.'; }
   function bkSelesaiHtml(pg){
     if(pg.state!=='ok'||bkPerlu(pg)||!bkPunyaKw(pg)) return '';
     var a=bkAman(pg), nK={}, nL=0; pg.rows.forEach(function(r){ if(r.doneNo) nK[r.doneNo]=1; if(r.status==='coret'||r.status==='ada') nL++; });
     var info=Object.keys(nK).length+' kuitansi dibuat'+(nL?' · '+nL+' dilewati/sudah ada':'');
     if(!a.ok) return '<div class="bk-fin bk-fin-w">✓ <b>Semua baris selesai</b> <span class="bt-sub">'+info+'</span><div style="margin-top:4px">'+
       (a.drv?'<span class="bk-fin-ok">☁ Drive ✓</span>':'<span class="bk-fin-x">☁ Foto &amp; rekap belum di Drive</span>')+' · '+
-      (a.sy?'<span class="bk-fin-ok">kuitansi tersync ✓</span>':'<span class="bk-fin-x">⏳ kuitansi belum tersync</span>')+'</div>'+
-      '<div class="bk-fin-a">'+(a.drv?'':'<span class="bt-b pri sm" onclick="bkDrive(\''+pg.id+'\')">☁ Simpan ke Drive</span>')+(a.sy?'':'<span class="bt-b sm" onclick="if(typeof manualSync===\'function\')manualSync()">⟳ Sync sekarang</span>')+
+      (a.sy?'<span class="bk-fin-ok">kuitansi tersync ✓</span>':'<span class="bk-fin-x">⏳ kuitansi belum tersync</span>')+((pg.rows||[]).some(bkTfAda)?' · '+(a.tf?'<span class="bk-fin-ok">📎 bukti TF ✓</span>':'<span class="bk-fin-x">📎 bukti TF belum di Drive</span>'):'')+'</div>'+
+      '<div class="bk-fin-a">'+(a.drv?'':'<span class="bt-b pri sm" onclick="bkDrive(\''+pg.id+'\')">☁ Simpan ke Drive</span>')+(a.tf?'':'<span class="bt-b pri sm" onclick="bkTfSemuaDrive(\''+pg.id+'\')">📎 Kirim bukti TF ke Drive</span>')+(a.sy?'':'<span class="bt-b sm" onclick="if(typeof manualSync===\'function\')manualSync()">⟳ Sync sekarang</span>')+
       '<span class="bt-b sm bk-fin-lock" title="Belum aman di cloud — belum bisa ditutup">Tutup kartu 🔒</span></div></div>';
     return '<div class="bk-fin bk-fin-g">✓ <b>Buku '+esc(pg.jenjang)+' selesai</b> <span class="bt-sub">'+info+'</span><div style="margin-top:4px"><span class="bk-fin-ok">☁ Drive ✓ · kuitansi tersync ✓</span> <span class="bt-sub">· tersimpan di 🕘 Last Entry</span></div>'+
       '<div class="bk-fin-a">'+(pg._cekHapus?'<span class="bt-b sm" style="opacity:.75;cursor:wait">⏳ Mengecek Drive…</span>':'<span class="bt-b pri sm" onclick="bkTutup(\''+pg.id+'\')">Tutup kartu</span>')+'</div></div>';
@@ -12663,13 +12758,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       e.kas=p.rows.filter(function(r){return r.metode!=='Transfer';}).reduce(function(a,r){return a+(Number(r.bayar)||0);},0);
       e.tf=p.rows.filter(function(r){return r.metode==='Transfer';}).reduce(function(a,r){return a+(Number(r.bayar)||0);},0);
       e.no=done.map(function(r){return r.doneNo;}); e.img=e.img||p.img||'';
-      e.rows=p.rows.map(function(r){ return {n:r.aiNama||'',k:r.aiKelas||'',s:r.nama||'',ket:r.ket||'',b:Number(r.bayar)||0,m:r.metode||'',no:r.doneNo||'',st:r.status}; });
+      e.rows=p.rows.map(function(r){ return {n:r.aiNama||'',k:r.aiKelas||'',s:r.nama||'',ket:r.ket||'',b:Number(r.bayar)||0,m:r.metode||'',no:r.doneNo||'',st:r.status,tf:r.metode==='Transfer'?(r.tf&&r.tf.drive&&r.tf.drive[0]?r.tf.drive[0].url:bkTfAda(r)?'foto':(r.lewatBT?'bt':'')):''}; });
       e.driveUrl=(p.drive&&p.drive[0]&&p.drive[0].url)||e.driveUrl||'';
       ubah=true; });
     if(ubah){ leUrut(); leTrimFoto(); leSimpanDB(); } // v3.55: tidak dihapus lagi (dulu hanya 2 terakhir)
   }
   var LE_KELUAR={};
-  function bkLeSig(p){ var done=p.rows.filter(function(r){return r.doneNo;}); return done.map(function(r){return r.doneNo;}).join(',')+'|'+((p.drive&&p.drive[0]&&p.drive[0].url)||''); }
+  function bkLeSig(p){ var done=p.rows.filter(function(r){return r.doneNo;}); return done.map(function(r){return r.doneNo;}).join(',')+'|'+((p.drive&&p.drive[0]&&p.drive[0].url)||'')+'|'+p.rows.map(function(r){ return r.tf?(r.tf.drive&&r.tf.drive.length?'d':'f'):''; }).join(''); }
   window._leKeluar=function(id){ var p=BK.filter(function(x){ return x.id===id; })[0]; if(p) LE_KELUAR[id]=bkLeSig(p); };
   window._leBkDebug={L:function(){return LASTBK;}};
   // v3.55: Last Entry Buku Kas per jenjang, tidak dihapus; foto kecil hanya 10 terbaru per jenjang (yang lebih lama & sudah di Drive → tulisan saja)
@@ -12687,7 +12782,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     var h='<div class="le-jt">'+J.map(function(j){ return '<span class="bt-tab'+(LEJ===j?' on':'')+'" onclick="leBkJ(\''+j+'\')">'+j+'<i>'+(cnt[j]||0)+'</i></span>'; }).join('')+'</div><div class="bt-sub" style="margin:6px 2px">Buku Kas '+esc(LEJ)+' — terbaru di atas · klik tanggal untuk membuka</div>';
     LASTBK.forEach(function(e,i){ if(e.jenjang!==LEJ) return; var buka=LEOPEN===e.id;
       var t=(e.tgl||[]).slice().sort(); var judul=t.length?tglPanjang(t[t.length-1])+(t.length>1?' <span class="bt-sub">(+'+t.slice(0,-1).map(function(x){ return tglFmt(x).replace(/ \d{4}$/,''); }).join(', ')+')</span>':''):'—';
-      h+='<div class="le-d'+(buka?' on':'')+'"><div class="le-dh" onclick="leBkBuka(\''+e.id+'\')"><b>'+(buka?'▾':'▸')+' '+judul+'</b><span class="bt-sub">'+e.nBaris+' baris · '+e.nDone+' kuitansi'+(buka?'':(e.driveUrl?' · ☁ di Drive':' · <span style="color:#b4581a">belum di Drive</span>'))+'</span></div>';
+      h+='<div class="le-d'+(buka?' on':'')+'"><div class="le-dh" onclick="leBkBuka(\''+e.id+'\')"><b>'+(buka?'▾':'▸')+' '+judul+'</b><span class="bt-sub">'+e.nBaris+' baris · '+e.nDone+' kuitansi'+(function(){ var T=(e.rows||[]).filter(function(r){ return r.m==='Transfer'&&r.no; }); if(!T.length) return ''; var a=T.filter(function(r){ return r.tf; }).length; return ' · 📎 '+a+'/'+T.length+' bukti TF'; })()+(buka?'':(e.driveUrl?' · ☁ di Drive':' · <span style="color:#b4581a">belum di Drive</span>'))+'</span></div>';
       if(buka){ var no=e.no||[], noTxt=no.length>2?no[0]+' … '+no[no.length-1]:no.join(', ');
         h+='<div class="le-db">'+(e.img?'<img class="le-img" src="'+e.img+'" onclick="leBkZoom('+i+')" title="Lihat foto">':'')+'<div style="flex:1;min-width:0"><div class="bt-sub" style="margin:0 0 3px">Kas '+rp(e.kas||0)+(e.tf?' · Transfer '+rp(e.tf):'')+'</div><div style="color:#2f7a55;font-size:12.5px">✓ '+esc(noTxt||'—')+' · '+(e.driveUrl?'☁ Drive':'<span style="color:#b4581a">rekap & foto belum di Drive</span>')+'</div>'+
           '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+(e.img?'<span class="bt-b sm" onclick="leBkZoom('+i+')">🔍 Foto</span>':'')+'<span class="bt-b sm" onclick="leBkRinci('+i+')">📋 Rincian</span>'+(e.driveUrl?'<a class="bt-b sm" href="'+esc(e.driveUrl)+'" target="_blank" rel="noopener" style="text-decoration:none">☁ Drive'+(e.img?'':' (foto)')+'</a>':'')+'</div></div></div>'; }
@@ -12699,7 +12794,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     var m=$('le-rinci'); if(m) m.remove(); m=document.createElement('div'); m.id='le-rinci'; m.className='rk-del-bg';
     m.innerHTML='<div class="rk-del-box" style="width:min(720px,100%);max-height:85vh;overflow:auto"><div style="display:flex;align-items:center"><b style="font-size:16px">📋 Buku '+esc(e.jenjang)+' · '+esc((e.tgl||[]).map(tglFmt).join(', '))+'</b><span class="bt-b sm" style="margin-left:auto" onclick="this.closest(\'#le-rinci\').remove()">✕</span></div>'+
       '<table class="bt-logt" style="margin-top:10px;font-size:12.5px"><thead><tr><th>Dari buku</th><th>Siswa</th><th>Dibayar</th><th>Metode</th><th>Kuitansi</th></tr></thead><tbody>'+
-      (e.rows||[]).map(function(r){ return '<tr><td>'+esc(r.n)+(r.k?' ('+esc(r.k)+')':'')+'<div class="bt-sub">'+esc(r.ket)+'</div></td><td>'+esc(r.s||'—')+'</td><td>'+rp(r.b)+'</td><td>'+esc(r.m==='Transfer'?'Transfer':'Kas')+'</td><td>'+(r.no?'<b style="color:#2f7a55">'+esc(r.no)+'</b>':'<span class="bt-sub">'+esc(BK_ST[r.st]?BK_ST[r.st][1]:r.st||'')+'</span>')+'</td></tr>'; }).join('')+
+      (e.rows||[]).map(function(r){ return '<tr><td>'+esc(r.n)+(r.k?' ('+esc(r.k)+')':'')+'<div class="bt-sub">'+esc(r.ket)+'</div></td><td>'+esc(r.s||'—')+'</td><td>'+rp(r.b)+'</td><td>'+esc(r.m==='Transfer'?'Transfer':'Kas')+(r.m==='Transfer'?(r.tf&&r.tf!=='foto'&&r.tf!=='bt'?' <a href="'+esc(r.tf)+'" target="_blank" rel="noopener" title="Lihat bukti TF">📎</a>':r.tf==='foto'?' 📎':r.tf==='bt'?' <span class="bt-sub">· lewat Bukti TF</span>':' <span class="tf-nob">belum ada bukti</span>'):'')+'</td><td>'+(r.no?'<b style="color:#2f7a55">'+esc(r.no)+'</b>':'<span class="bt-sub">'+esc(BK_ST[r.st]?BK_ST[r.st][1]:r.st||'')+'</span>')+'</td></tr>'; }).join('')+
       '</tbody></table></div>';
     document.body.appendChild(m); m.addEventListener('click',function(ev){ if(ev.target===m) m.remove(); });
   };
@@ -12735,6 +12830,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   // v3.30: data siswa/kuitansi dibaca SEKALI per hitung/tampil (dulu ±2.000× → 2 dtk)
   function denganCache(fn){ return function(){ if(typeof _readCache==='undefined'||_readCache) return fn.apply(this,arguments); _readCache={}; try{ return fn.apply(this,arguments); } finally{ _readCache=null; } }; }
   bkHitungUlang=denganCache(bkHitungUlang); bkRender=denganCache(bkRender); render=denganCache(render);
+  (function(){ var h=bkRender, tA=null; bkRender=function(){ var r=h.apply(this,arguments); clearTimeout(tA); tA=setTimeout(function(){ try{ bkTfAuto(); }catch(e){} },300); return r; }; })(); // v3.57: bukti TF ke Drive setelah kuitansi dibuat
   (function(){ var h=bkHitungUlang; bkHitungUlang=function(){ var t0=performance.now(), r=h.apply(this,arguments); var d=performance.now()-t0; if(d>40&&window.kwJejak) kwJejak('Hitung ulang Buku Kas',t0,d,window.kwPicu?kwPicu():''); return r; }; })();
   // v3.32: gambar ulang hanya bila halaman & tabnya terlihat (simpan tetap jalan); posisi geser tabel dipertahankan
   function halBT(){ var pg=$('page-buktiTf'); return !!(pg&&pg.classList.contains('active')); }
@@ -12859,7 +12955,9 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   // data kartu tanpa foto (foto dikirim terpisah sekali saja)
   function fbSerQ(c){ var o=kemas(c); delete o.imgs; delete o.img; delete o._pv; delete o._drvCek; delete o._paksa; delete o._baca; delete o._klaim; delete o.fotoHilang; delete o._catatCoba; delete o._fb; if(o.drvState==='up') o.drvState=''; return o; }
   function fbSerBK(p){ var o={}; for(var k in p){ if(k==='imgs'||k==='img'||k==='_fb'||k==='_paksa'||k==='_baca'||k==='_klaim'||k==='fotoHilang'||k==='_cekHapus'||k==='_pv'||typeof p[k]==='function') continue; o[k]=p[k]; }
-    o.ditambah=p.ditambah&&p.ditambah.toISOString?p.ditambah.toISOString():p.ditambah; return JSON.parse(JSON.stringify(o)); }
+    o.ditambah=p.ditambah&&p.ditambah.toISOString?p.ditambah.toISOString():p.ditambah;
+    if(o.rows) o.rows=o.rows.map(function(r){ if(!r||!r.tf) return r; var t={}; for(var k in r.tf){ if(k!=='imgs'&&k!=='fbn') t[k]=r.tf[k]; } t.n=r.tf.fbn||0; if(t.st==='up') t.st=''; var c={}; for(var k2 in r) c[k2]=r[k2]; c.tf=t; return c; });
+    return JSON.parse(JSON.stringify(o)); }
   function fbKecil(url,maks){ // Firestore maks 1 MB per dokumen → perkecil foto bila perlu
     return new Promise(function(res){ if(!url||url.length<=maks) return res(url);
       var im=new Image(); im.onload=function(){ var k=Math.sqrt(maks/url.length)*0.92, cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
@@ -12886,6 +12984,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     if(!FB.on) return; clearTimeout(FB.t);
     FB.t=setTimeout(function(){
       var L=fbDaftar(), ada={};
+      L.forEach(function(x){ if(x.k==='bk') try{ fbTfKirim(x.o); }catch(e){} });
       L.forEach(function(x){ ada[x.id]=1; var nf=FB.nfoto[x.id]||0, tambahFoto=!!(x.id in FB.sent)&&x.imgs.length>nf; if(FB.sent[x.id]===x.j&&!tambahFoto) return; var baru=!(x.id in FB.sent); FB.sent[x.id]=x.j;
         var tulisFoto=Promise.resolve(x.k==='last'?null:undefined), hdFoto=null, doc=function(extra){ return fbCol('kartu').doc(x.id).set(Object.assign({k:x.k,j:x.j,n:x.k==='last'?(x.thumb?1:0):x.imgs.length,t:Date.now(),dev:FB.dev,dn:FB.nama},extra||{})); };
         if((baru||tambahFoto)&&x.imgs.length){ var dari=baru?0:nf, imgs=x.imgs.slice(dari); FB.nfoto[x.id]=x.imgs.length;
@@ -12903,6 +13002,21 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
         fbCol('kartu').doc(id).delete().catch(function(){}); for(var i=0;i<Math.max(4,FB.nfoto[id]||0);i++){ fbCol('foto').doc(id+'_'+i).delete().catch(function(){}); fbCol('foto').doc(id+'_h'+i).delete().catch(function(){}); } delete FB.nfoto[id]; });
     },350);
   }
+  // v3.57: foto bukti TF baris Buku Kas → foto/tf_<id>_<k> (ringan); setelah terkirim n di kartu naik → perangkat lain mengambil
+  FB.tfUp={};
+  function fbTfKirim(p){ (p.rows||[]).forEach(function(r){ var t=r&&r.tf; if(!t||!t.imgs||!t.imgs.length||(t.drive&&t.drive.length)) return; if((t.fbn||0)>=t.imgs.length||FB.tfUp[t.id]) return;
+      FB.tfUp[t.id]=1; var L=t.imgs.slice();
+      Promise.all(L.map(function(im,k){ return fbRingan(im.url).then(function(v){ return fbKecil(v,900000); }).then(function(v){ return fbCol('foto').doc('tf_'+t.id+'_'+k).set({u:v}); }); }))
+        .then(function(){ delete FB.tfUp[t.id]; if(r.tf===t){ t.fbn=L.length; simpanBK(); fbPush(); } },function(e){ delete FB.tfUp[t.id]; try{ kwBug('sync','Firebase: gagal mengirim foto bukti TF',String(e&&e.message||e).slice(0,120)); }catch(x){} }); }); }
+  // gabung kartu Buku Kas dari perangkat lain dengan foto bukti TF lokal; ambil foto yang belum ada
+  function fbTfGabung(o,lok){ if(!o||!o.rows) return; var LR=(lok&&lok.rows)||[];
+    o.rows.forEach(function(r,i){ var t=r.tf, l=LR[i];
+      if(!t){ if(l&&l.tf&&l.tf.imgs&&l.tf.imgs.length&&!(l.tf.fbn>0)&&(l.aiNama||'')===(r.aiNama||'')) r.tf=l.tf; return; } // baru ditempel di sini, belum terkirim
+      var lt=null; LR.forEach(function(x){ if(x&&x.tf&&x.tf.id===t.id) lt=x.tf; });
+      var n=t.n||0; delete t.n;
+      if(lt&&lt.imgs&&lt.imgs.length){ t.imgs=lt.imgs; t.fbn=Math.max(lt.fbn||0,n); if(lt.st==='up'&&BKTF_UP[t.id]) t.st='up'; return; }
+      t.fbn=n; if(n&&!(t.drive&&t.drive.length)) Promise.all(Array.from({length:n},function(_,k){ return fbCol('foto').doc('tf_'+t.id+'_'+k).get().then(function(sn){ var d=sn.exists?sn.data():null; return d&&d.u?{url:d.u,mime:'image/jpeg'}:null; }); }))
+        .then(function(A){ A=A.filter(Boolean); if(!A.length) return; var pg=BK.filter(function(x){ return x.id===o.id; })[0]; if(!pg) return; pg.rows.forEach(function(x){ if(x.tf&&x.tf.id===t.id&&!(x.tf.imgs&&x.tf.imgs.length)){ x.tf.imgs=A; } }); simpanBK(); bkRender(); }).catch(function(){}); }); }
   function fbFoto(id,n,h){ return Promise.all(Array.from({length:n},function(_,i){ return fbCol('foto').doc(id+'_'+(h?'h':'')+i).get().then(function(s){ var d=s.exists?s.data():null; return d&&d.u?{url:d.u,mime:'image/jpeg',b64:String(d.u).split(',')[1]||''}:null; }); }))
       .then(function(a){ return a.filter(Boolean); }); }
   function fbTerima(ch){
@@ -12927,6 +13041,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       return; }
     var arr=d.k==='bk'?BK:Q, lok=arr.filter(function(x){return x.id===id;})[0];
     var pasang=function(imgs){
+      if(d.k==='bk') try{ fbTfGabung(o,lok); }catch(e){ console.warn('tf gabung',e); }
       o.ditambah=new Date(o.ditambah||Date.now()); o._fb={dn:d.dn,dev:d.dev,t:d.t,n:d.n}; if(lok&&lok._baca&&o.state!=='ok') o._baca=lok._baca;
       if(imgs&&imgs.length){ o.imgs=imgs; o.img=imgs[0].url; } else if(lok){ o.imgs=lok.imgs; o.img=lok.img; }
       if(!o.img&&d.pv){ o.img=d.pv; o._pv=1; } // v3.55.2: pratinjau kecil sambil foto dikirim
@@ -13368,8 +13483,8 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       if(b&&tg&&tg.parentNode){
         var d=document.createElement('div'); d.className='trx-bt-info';
         d.style.cssText='margin-top:6px;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;opacity:.95';
-        var t=['📷 Bukti TF', b.bank, b.tglTf?tglFmt(b.tglTf):'', b.jam, b.nominalTf?fmt(b.nominalTf):'', b.penerus?'dari '+b.penerus:''].filter(Boolean).join(' · ');
-        d.innerHTML='<span>'+esc(t)+'</span>'+(b.driveUrl?'<a href="'+esc(b.driveUrl)+'" target="_blank" rel="noopener" style="background:#fff;color:#2f7a55;border-radius:10px;padding:2px 10px;font-weight:700;text-decoration:none">☁ Lihat bukti di Drive</a>':'');
+        var t=['📷 Bukti TF'+(b.sumber==='Buku Kas'?' (dari Buku Kas'+(b.jenjang?' '+b.jenjang:'')+')':''), b.bank, b.tglTf?tglFmt(b.tglTf):'', b.jam, b.nominalTf?fmt(b.nominalTf):'', b.penerus?'dari '+b.penerus:''].filter(Boolean).join(' · ');
+        d.innerHTML='<span>'+esc(t)+'</span>'+(b.driveUrl?'<a href="'+esc(b.driveUrl)+'" target="_blank" rel="noopener" style="background:#fff;color:#2f7a55;border-radius:10px;padding:2px 10px;font-weight:700;text-decoration:none">🔍 Lihat bukti TF</a>':'');
         tg.parentNode.insertBefore(d,tg.nextSibling);
       }
     }catch(e){ console.warn(e); }
@@ -14084,12 +14199,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.56.2';
-window.APP_BUILD='2026-12-10';
-window.APP_NOTES='Ikon menu Kalkulator SPP, Kalkulator dan Surat Keterangan tampil di sidebar mini.';
-window.APP_WN={"v": "3.56.2", "new": [], "fixed": ["Kalkulator SPP, Kalkulator and Surat Keterangan get proper line icons like the other menu items. They show in the minimized sidebar with the menu name on hover, and the active one is highlighted correctly."]};
+window.APP_VERSION='3.57.0';
+window.APP_BUILD='2026-12-14';
+window.APP_NOTES='Last Entry Bukti Transfer jadi daftar per tanggal + tombol bukti TF di baris Transfer Buku Kas.';
+window.APP_WN={"v": "3.57.0", "new": ["Bukti Transfer Last Entry is now a text list per transfer date, newest on top, with a pinned box showing the last transfer date you worked on.", "Each line shows time, student, class, item, bank, amount, receipt number and Drive status. Search by name or receipt number, and choose 30 days, 90 days or all.", "Buku Kas rows paid by Transfer get a 📎 Add proof button: camera, gallery, PC file or Ctrl+V. The photo stays on that row and does not go into the Bukti Transfer queue or the AI.", "After the receipt is made, the proof photo goes to Drive automatically (Bukti Transfer / Year / Month / Date, named Student · Rp · Receipt no.) and is linked to the receipt.", "Rekord Siswa shows 📎 for receipts with proof (click to open) and 'belum ada bukti' for transfer receipts without one. Last Entry Buku Kas shows the same marks."], "fixed": []};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.57.0','2026-12-14','Last Entry Bukti Transfer: daftar teks per tanggal transfer + kotak Terakhir dikerjakan, cari, 30/90 hari/semua; Buku Kas: tombol 📎 Tambah bukti TF di baris Transfer (kamera/galeri/file PC/Ctrl+V) → otomatis ke Drive setelah kuitansi dibuat, link di kuitansi; tanda 📎 / belum ada bukti di Rekord Siswa & Last Entry Buku Kas'],
   ['3.56.2','2026-12-10','Ikon garis untuk menu Kalkulator SPP, Kalkulator, Surat Keterangan (tampil di sidebar mini & HP)'],
   ['3.56.1','2026-12-10','Menu sendiri ✉ Surat Keterangan (Surat Pindah, Surat Rekomendasi, riwayat surat); tombol 💾 Simpan & draft; judul SURAT KETERANGAN PINDAH / SURAT REKOMENDASI; tombol surat di Siswa Pindah, Siswa Baru, Kelola Siswa dihapus'],
   ['3.56.0','2026-12-10','📄 Surat otomatis: Surat Pindah (keluar) & Surat Rekomendasi (masuk) dengan kop sekolah, nomor otomatis per jenjang, pratinjau A4, Cetak/PDF/Word, riwayat surat per siswa; tombol di Siswa Pindah, Siswa Baru, Rekord, Kelola Siswa'],
@@ -15998,6 +16114,33 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     var tg=function(t){ var a=String(t||'').split('-'); var B=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']; return a.length<3?t:(+a[2])+' '+B[+a[1]-1]+' '+a[0]; };
     w.innerHTML=L.length?'<table class="srt-dt"><tr><th>Tanggal</th><th>Nomor</th><th>Jenis</th><th>Siswa</th><th></th></tr>'+L.map(function(r){ return '<tr><td>'+e(tg(r.tgl))+'</td><td>'+e(r.nomor||'')+'</td><td>'+(r.jenis==='pindah'?'📤 Pindah':'📥 Rekomendasi')+(r.draft?' <b style="color:#b4581a">· draft</b>':'')+'</td><td>'+e(r.nama)+' <span style="color:#888">'+e(r.kelasTeks||'')+'</span></td><td><span class="btn" data-buka="'+e(r.id)+'" style="padding:2px 10px;font-size:12px">Buka / cetak</span></td></tr>'; }).join('')+'</table>':'<div class="hist-empty">Belum ada surat'+(q?' untuk pencarian ini':'')+'.</div>'; };
   setTimeout(pasang,800); setInterval(pasang,3000);
+})();
+</script>
+<script>
+/* v3.57: 📎 bukti TF di Rekord Siswa (popup) — klik buka foto; transfer tanpa bukti ditandai */
+(function(){
+  var css=document.createElement('style'); css.textContent=
+  '.bk-tfb{display:inline-block;border:1px dashed #2f6fa8;color:#2f6fa8;border-radius:8px;padding:3px 8px;font-weight:600;font-size:12px;cursor:pointer;white-space:nowrap}.bk-tfb:hover{background:#eef5ff}'+
+  '.bk-tfm{position:absolute;z-index:9999;background:#fff;border:1px solid #d5dce2;border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,.16);padding:6px;width:228px;font-size:13px}.bk-tfm>div{padding:8px 9px;border-radius:7px;cursor:pointer}.bk-tfm>div[data-k]:hover{background:#f0f5fa}'+
+  '.bk-tfth{width:40px;height:32px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px;cursor:zoom-in;border:1px solid #cfdbe6}'+
+  '.tf-nob{display:inline-block;font-size:10.5px;color:#b4581a;background:#fff4e6;border-radius:6px;padding:1px 6px;margin-left:4px;font-weight:600;white-space:nowrap}'+
+  '.tf-clip{cursor:pointer;margin-left:4px;font-size:13px}'+
+  '.lt-ban{display:flex;gap:12px;align-items:center;background:#e8f5ee;border:1px solid #b9dfc9;border-radius:12px;padding:11px 14px;margin:4px 0 10px}.lt-ban b{font-size:14.5px}'+
+  '.lt-flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.lt-flt input,.lt-flt select{border:1px solid var(--border,#d5dce2)!important;border-radius:8px!important;padding:6px 9px!important;font-size:13px!important;background:var(--card,#fff)!important;width:auto!important;flex:0 0 auto;height:auto!important}.lt-flt input{flex:1 1 220px!important;min-width:180px}'+
+  '.lt-box{background:var(--card,#fff);border:1px solid var(--border,#dde3e8);border-radius:12px;margin-bottom:10px;overflow:hidden}.lt-dh{display:flex;justify-content:space-between;gap:8px;padding:9px 13px;background:rgba(0,0,0,.025);border-bottom:1px solid var(--border,#e6ebef)}.lt-dh span{color:var(--muted,#6b7782);font-size:12.5px}'+
+  '.lt-r{display:grid;grid-template-columns:48px minmax(0,1.7fr) 70px 100px 130px 120px;gap:8px;padding:7px 13px;border-bottom:1px solid rgba(0,0,0,.05);align-items:center;font-size:13px}.lt-r:last-child{border:0}.lt-jam{color:var(--muted,#6b7782)}.lt-no{color:#2f7a55;font-weight:600;cursor:pointer}.lt-ac{display:flex;gap:4px;flex-wrap:wrap;align-items:center}'+
+  '.lt-bk{font-size:10.5px;background:#fdf3d8;color:#8a6200;border-radius:6px;padding:1px 6px;font-weight:600}.lt-more{padding:8px 13px;color:#2f6fa8;font-weight:600;cursor:pointer}'+
+  '@media(max-width:700px){.lt-r{grid-template-columns:42px 1fr auto}.lt-r>span:nth-child(3){display:none}}';
+  document.head.appendChild(css);
+  var DI=false;
+  window.kwTfBuka=function(id){ var r=(getRiwayat()||[]).find(function(x){ return x.id===id; }); var u=r&&r.buktiTf&&r.buktiTf.driveUrl; if(u) window.open(u,'_blank','noopener'); else if(typeof openTrxModal==='function') openTrxModal(id); };
+  setTimeout(function(){
+    var _dt=window.kwDobelTag; window.kwDobelTag=function(r){ var h=typeof _dt==='function'?_dt.apply(this,arguments):''; if(!DI||!r) return h;
+      if(r.buktiTf) h=(h||'')+' <span class="tf-clip" onclick="event.stopPropagation();kwTfBuka('+r.id+')" title="'+(r.buktiTf.driveUrl?'Lihat bukti transfer':'Bukti TF dicatat (foto belum di Drive)')+'">📎</span>';
+      else if(r.metode==='Transfer') h=(h||'')+' <span class="tf-nob">belum ada bukti</span>';
+      return h; };
+    var _rs=window.renderSiswaRekordModal; if(typeof _rs==='function') window.renderSiswaRekordModal=function(){ DI=true; try{ return _rs.apply(this,arguments); } finally{ DI=false; } };
+  },0);
 })();
 </script>
 </body>
