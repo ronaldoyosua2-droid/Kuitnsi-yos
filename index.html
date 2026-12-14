@@ -3477,6 +3477,7 @@ function hapusItemRow(i){
 }
 
 function renderItemForms(){
+  if(Array.isArray(itemList)){ for(var _j=0;_j<itemList.length;_j++){ if(kwSppJaga(_j)){ updateSppRange(_j); return; } } }
   const wrap = document.getElementById('item-list-form');
   if(!itemList.length){
     wrap.innerHTML = '<div style="font-size:13px;color:var(--text2);padding:8px 0">Belum ada item. Klik "+ Tambah Item".</div>';
@@ -3501,28 +3502,24 @@ function renderItemForms(){
             oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,4);if(this.value.length===4)onSppTahunBlur(${i},this,'dari')"
             onblur="onSppTahunBlur(${i},this,'dari')"
             style="width:72px;padding:8px;font-size:13px;font-weight:600;color:var(--blue);border:1px solid var(--border);border-radius:7px;text-align:center">
-          <select onchange="onSppBulanDari(${i},this.value)"
+          <select onchange="kwSppDariYM(${i},this.value)"
             style="flex:1;min-width:100px;padding:8px;font-size:13px;border:1px solid var(--border);border-radius:7px">
-            <option value="">— Dari —</option>
-            ${BULAN.map((b,bi)=>`<option value="${bi}" ${it.sppDari===bi?'selected':''}>${b}</option>`).join('')}
+            ${kwSppDariOpts(it)}
           </select>
           <span style="color:var(--text2);font-weight:600;font-size:16px">→</span>
           <input type="text" maxlength="4"
-            value="${it.sppTahunSampai||it.sppTahun||new Date().getFullYear()}"
-            onclick="this.select()"
-            oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,4);if(this.value.length===4)onSppTahunBlur(${i},this,'sampai')"
-            onblur="onSppTahunBlur(${i},this,'sampai')"
-            style="width:72px;padding:8px;font-size:13px;font-weight:600;color:var(--blue);border:1px solid var(--border);border-radius:7px;text-align:center">
-          <select onchange="onSppBulanSampai(${i},this.value)"
+            value="${it.sppSampai!==undefined?(it.sppTahunSampai||it.sppTahun||new Date().getFullYear()):(it.sppTahun||new Date().getFullYear())}" readonly tabindex="-1" title="Tahun Sampai mengikuti pilihan bulan"
+            style="width:72px;padding:8px;font-size:13px;font-weight:600;color:var(--text2);background:var(--bg,#f5f7f8);border:1px solid var(--border);border-radius:7px;text-align:center">
+          <select onchange="kwSppSampaiYM(${i},this.value)"${it.sppDari===undefined?' disabled':''}
             style="flex:1;min-width:100px;padding:8px;font-size:13px;border:1px solid var(--border);border-radius:7px">
-            <option value="">— Sampai —</option>
-            ${BULAN.map((b,bi)=>`<option value="${bi}" ${it.sppSampai===bi?'selected':''}>${b}</option>`).join('')}
+            ${kwSppSampaiOpts(it)}
           </select>
           ${it.sppDari!==undefined?
             `<span style="font-size:12px;font-weight:600;color:var(--blue);white-space:nowrap;background:var(--blue-light);padding:4px 10px;border-radius:6px">
               ${qty+' bulan'}
             </span>`:''}
         </div>
+        ${it._sppMsg?`<div class="spp-msg">⚠ ${it._sppMsg}</div>`:''}
         ${it.label?`<div style="font-size:11px;color:var(--blue);font-weight:500;margin-top:6px;padding:4px 8px;background:var(--blue-light);border-radius:5px">📋 ${it.label}</div>`:''}
         ${(()=>{ if(!siswaList.length||!siswaList[0].nama) return '';
           // v3.37: status per siswa tampil di bawah nama (daftar pilih siswa); kotak ini hanya saat daftar tidak tampil (SPP kustom)
@@ -3900,7 +3897,7 @@ function onSppTahunBlur(i, el, jenis){
   if(jenis === 'dari'){
     itemList[i].sppTahun = thn;
     // Sync tahun sampai jika belum diset atau lebih kecil
-    if(!itemList[i].sppTahunSampai || itemList[i].sppTahunSampai < thn){
+    if(!itemList[i].sppTahunSampai || itemList[i].sppSampai===undefined){
       itemList[i].sppTahunSampai = thn;
     }
   } else {
@@ -3979,7 +3976,36 @@ function checkItemDuplicateSpp(i){
   }
 }
 
+
+// v3.57.1: Bulan SPP — pilihan Dari & Sampai pakai bulan + tahun; Sampai mulai 1 bulan setelah Dari; Sampai lebih awal dari Dari dikosongkan
+function kwSppIdx(th,b){ return (+th)*12+(+b); }
+function kwSppDariOpts(it){
+  var ta=parseInt(String(getTAAktif()).split('/')[0],10)||new Date().getFullYear(), a=kwSppIdx(ta-1,6), z=kwSppIdx(ta+1,11);
+  var cur=it.sppDari!==undefined?kwSppIdx(it.sppTahun||new Date().getFullYear(),it.sppDari):null;
+  if(cur!=null){ a=Math.min(a,cur-6); z=Math.max(z,cur+6); }
+  var h='<option value="">— Dari —</option>';
+  for(var k=a;k<=z;k++){ var th=Math.floor(k/12), b=k%12; h+='<option value="'+th+'-'+b+'"'+(k===cur?' selected':'')+'>'+BULAN[b]+' '+th+'</option>'; }
+  return h; }
+function kwSppSampaiOpts(it){
+  var h='<option value="">— Sampai (1 bulan saja) —</option>'; if(it.sppDari===undefined) return h;
+  var d=kwSppIdx(it.sppTahun||new Date().getFullYear(),it.sppDari), cur=it.sppSampai!==undefined?kwSppIdx(it.sppTahunSampai||it.sppTahun||new Date().getFullYear(),it.sppSampai):null;
+  var z=Math.max(d+24,cur||0);
+  for(var k=d+1;k<=z;k++){ var th=Math.floor(k/12), b=k%12; h+='<option value="'+th+'-'+b+'"'+(k===cur?' selected':'')+'>'+BULAN[b]+' '+th+' · '+(k-d+1)+' bulan</option>'; }
+  return h; }
+function kwSppJaga(i){ var it=itemList[i]; if(!it||it.tipe!=='SPP'||it.sppDari===undefined||it.sppSampai===undefined) return false;
+  var th=it.sppTahun||new Date().getFullYear(), d=kwSppIdx(th,it.sppDari), z=kwSppIdx(it.sppTahunSampai||th,it.sppSampai);
+  if(z>=d) return false;
+  it._sppMsg='Sampai ('+BULAN[it.sppSampai]+' '+(it.sppTahunSampai||th)+') dikosongkan karena lebih awal dari Dari ('+BULAN[it.sppDari]+' '+th+')';
+  it.sppSampai=undefined; it.sppSampaiAuto=false; it.sppTahunSampai=th; return true; }
+function kwSppDariYM(i,v){ var it=itemList[i]; if(!it) return; it._sppMsg='';
+  if(v===''){ onSppBulanDari(i,''); return; } var p=String(v).split('-'); it.sppTahun=parseInt(p[0],10);
+  if(it.sppSampai===undefined) it.sppTahunSampai=it.sppTahun;
+  onSppBulanDari(i,p[1]); }
+function kwSppSampaiYM(i,v){ var it=itemList[i]; if(!it) return; it._sppMsg='';
+  if(v===''){ it.sppSampai=undefined; it.sppSampaiAuto=false; it.sppTahunSampai=it.sppTahun; updateSppRange(i); return; }
+  var p=String(v).split('-'); it.sppTahunSampai=parseInt(p[0],10); onSppBulanSampai(i,p[1]); }
 function updateSppRange(i){
+  kwSppJaga(i);
   _updateSppRangeBase(i);
   const it = itemList[i];
   if(it && it.sppCicilan){ hitungCicilanSPP(i); renderItemForms(); }
@@ -12071,7 +12097,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       btLog(ganti?'Bukti TF diganti (buku kas)':'Bukti TF ditempel (buku kas)',null,{siswa:r.nama||r.aiNama||'',no:r.doneNo||'',ket:'Buku '+p.jenjang+' · '+L.length+' foto',nominal:0,tglTf:r.tgl||''});
       simpanBK(); bkRender(); setTimeout(bkTfAuto,50); }); }
   window.bkTfLihat=function(id,i){ var p=bkP(id), r=p&&p.rows[i], t=r&&r.tf; if(!t) return;
-    if(t.imgs&&t.imgs.length) return kwGaleri(t.imgs.map(function(x){ return x.url; }),0,'Bukti TF · '+(r.nama||r.aiNama||''));
+    if(t.imgs&&t.imgs.length) var lb='Bukti TF · '+(r.nama||r.aiNama||''); return kwGaleri(t.imgs.map(function(x){ return x.url; }),0,function(k){ return lb+(t.imgs.length>1?' ('+(k+1)+'/'+t.imgs.length+')':''); });
     if(t.drive&&t.drive[0]) window.open(t.drive[0].url,'_blank','noopener'); };
   window.bkTfHapus=function(id,i){ var p=bkP(id), r=p&&p.rows[i], t=r&&r.tf; if(!t) return;
     if(!confirm('Hapus foto bukti TF '+(r.nama||r.aiNama||'')+' dari baris ini?'+(t.drive&&t.drive.length?'\n\nFile di Google Drive tetap ada; link di kuitansi dilepas.':''))) return;
@@ -14199,12 +14225,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.57.0';
+window.APP_VERSION='3.57.1';
 window.APP_BUILD='2026-12-14';
-window.APP_NOTES='Last Entry Bukti Transfer jadi daftar per tanggal + tombol bukti TF di baris Transfer Buku Kas.';
-window.APP_WN={"v": "3.57.0", "new": ["Bukti Transfer Last Entry is now a text list per transfer date, newest on top, with a pinned box showing the last transfer date you worked on.", "Each line shows time, student, class, item, bank, amount, receipt number and Drive status. Search by name or receipt number, and choose 30 days, 90 days or all.", "Buku Kas rows paid by Transfer get a 📎 Add proof button: camera, gallery, PC file or Ctrl+V. The photo stays on that row and does not go into the Bukti Transfer queue or the AI.", "After the receipt is made, the proof photo goes to Drive automatically (Bukti Transfer / Year / Month / Date, named Student · Rp · Receipt no.) and is linked to the receipt.", "Rekord Siswa shows 📎 for receipts with proof (click to open) and 'belum ada bukti' for transfer receipts without one. Last Entry Buku Kas shows the same marks."], "fixed": []};
+window.APP_NOTES='Kotak Pembayaran di bawah form Kwitansi lebih rapi + bulan SPP Sampai tidak bisa sebelum Dari.';
+window.APP_WN={"v": "3.57.1", "new": ["The bottom of the Kwitansi form is one tidy Payment box, top to bottom: ① Total → ② Money received + change → Reset (left) and a big Create Receipt button (right). On phones the buttons are full width."], "fixed": ["SPP months: From and To lists now show month + year (e.g. January 2027). To starts one month after From and shows how many months. If To ends up earlier than From, To is cleared (1 month only) with a small notice.", "The 🔍 view button for a Buku Kas transfer proof photo no longer errors."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.57.1','2026-12-14','Kotak Pembayaran (① Total → ② Uang diterima + Kembalian → Reset · Buat Kwitansi); bulan SPP Dari/Sampai pakai bulan + tahun, Sampai mulai 1 bulan setelah Dari, Sampai lebih awal dikosongkan + pesan; perbaikan tombol lihat foto bukti TF Buku Kas'],
   ['3.57.0','2026-12-14','Last Entry Bukti Transfer: daftar teks per tanggal transfer + kotak Terakhir dikerjakan, cari, 30/90 hari/semua; Buku Kas: tombol 📎 Tambah bukti TF di baris Transfer (kamera/galeri/file PC/Ctrl+V) → otomatis ke Drive setelah kuitansi dibuat, link di kuitansi; tanda 📎 / belum ada bukti di Rekord Siswa & Last Entry Buku Kas'],
   ['3.56.2','2026-12-10','Ikon garis untuk menu Kalkulator SPP, Kalkulator, Surat Keterangan (tampil di sidebar mini & HP)'],
   ['3.56.1','2026-12-10','Menu sendiri ✉ Surat Keterangan (Surat Pindah, Surat Rekomendasi, riwayat surat); tombol 💾 Simpan & draft; judul SURAT KETERANGAN PINDAH / SURAT REKOMENDASI; tombol surat di Siswa Pindah, Siswa Baru, Kelola Siswa dihapus'],
@@ -16141,6 +16168,53 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       return h; };
     var _rs=window.renderSiswaRekordModal; if(typeof _rs==='function') window.renderSiswaRekordModal=function(){ DI=true; try{ return _rs.apply(this,arguments); } finally{ DI=false; } };
   },0);
+})();
+</script>
+<script>
+/* v3.57.1: kotak Pembayaran di bawah form Kwitansi — ① Total → ② Uang diterima + Kembalian → Reset · Buat Kwitansi */
+(function(){
+  var css=document.createElement('style'); css.textContent=
+  '.spp-msg{font-size:11.5px;color:#8a5a00;background:#fff6dd;border:1px solid #f0d98c;border-radius:6px;padding:4px 8px;margin-top:6px}'+
+  '.btn-row.kw-pay{display:flex!important;flex-direction:column;align-items:stretch!important;gap:0!important;border:1px solid var(--line,#dfe5e9);border-radius:16px;overflow:hidden;background:var(--surface,#fff);padding:0!important;flex-wrap:nowrap!important}'+
+  '.kw-pay #kw-total-bar{margin:0!important;border:0!important;border-bottom:1px solid var(--line,#edf0f2)!important;border-radius:0!important;box-shadow:none!important;background:rgba(90,154,120,.06)!important;justify-content:space-between!important;padding:14px 16px!important;width:auto!important}'+
+  '.kw-pay #kw-total-bar .tb-main{text-align:right;align-items:flex-end}.kw-pay #kw-total-bar .tb-val{font-size:26px!important}'+
+  '.kw-pay #kw-uang{margin:0!important;border:0!important;border-bottom:1px solid var(--line,#edf0f2)!important;border-radius:0!important;background:transparent!important;padding:12px 16px!important;justify-content:flex-start!important;gap:12px!important;flex-wrap:wrap;width:auto!important}'+
+  '.kw-pay #kw-uang label{font-size:13.5px!important;color:var(--text,#1f2a24)!important;display:flex;align-items:center;gap:6px}'+
+  '.kw-pay #kw-uang input{flex:1 1 130px;max-width:200px;width:auto!important}'+
+  '#kw-kemb{margin-left:auto;font-size:13.5px;color:var(--text2,#6b7280);white-space:nowrap}#kw-kemb b{color:var(--text,#1f2a24)}#kw-kemb.red,#kw-kemb.red b{color:#b91c1c}'+
+  '#kw-kurang{flex-basis:100%;font-size:12px;color:#b91c1c;display:none}'+
+  '.kp-h{display:flex;align-items:center;gap:7px;margin-bottom:3px;font-size:14px;color:var(--text,#1f2a24)}'+
+  '.kp-n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--text,#1f2a24);color:#fff;font-size:11.5px;font-weight:700;flex:none}'+
+  '.kp-act{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px}.kp-act .btn{margin:0!important}.kp-act .btn-primary{padding:12px 26px!important;font-size:15px!important}'+
+  '@media(max-width:700px){.kp-act{flex-direction:column-reverse;align-items:stretch}.kp-act .btn{width:100%;justify-content:center}.kw-pay #kw-uang input{max-width:none}#kw-kemb{margin-left:0}}'+
+  '@media print{.kw-pay{display:none!important}}';
+  document.head.appendChild(css);
+  function rp(n){ return typeof fmt==='function'?fmt(n):'Rp '+Number(n||0).toLocaleString('id-ID'); }
+  function susun(){
+    var bar=document.getElementById('kw-total-bar'), ub=document.getElementById('kw-uang'); if(!bar||!ub) return false;
+    var row=bar.parentElement; if(!row||row.classList.contains('kw-pay')) return true;
+    var bBuat=row.querySelector('button[onclick^="buatKwitansi"]'), bReset=row.querySelector('button[onclick^="resetForm"]'); if(!bBuat||!bReset) return false;
+    row.classList.add('kw-pay'); row.style.marginTop='14px';
+    row.appendChild(bar); row.appendChild(ub);
+    var act=document.createElement('div'); act.className='kp-act'; act.appendChild(bReset); act.appendChild(bBuat); row.appendChild(act);
+    var lb=ub.querySelector('label'); if(lb&&!lb.querySelector('.kp-n')) lb.insertAdjacentHTML('afterbegin','<span class="kp-n">2</span>');
+    ub.insertAdjacentHTML('beforeend','<span id="kw-kemb">Kembalian <b>—</b></span><span id="kw-kurang"></span>');
+    olah(); new MutationObserver(olah).observe(bar,{childList:true,subtree:true,characterData:true});
+    return true; }
+  function olah(){
+    var bar=document.getElementById('kw-total-bar'), info=bar&&bar.querySelector('.tb-info'); if(!info||info.querySelector('.kp-h')) return;
+    var kemb=null, kurang=null;
+    [].slice.call(info.querySelectorAll('span')).forEach(function(sp){ var t=sp.textContent||''; var m=null;
+      if(/^Kembalian/.test(t)){ kemb=t.replace(/^Kembalian\s*/,''); m=sp; } else if(/^Uang yang diterima kurang/.test(t)){ kurang=sp.innerHTML; m=sp; }
+      if(m){ var pv=m.previousSibling; if(pv&&pv.nodeName==='BR') pv.remove(); m.remove(); } });
+    info.insertAdjacentHTML('afterbegin','<div class="kp-h"><span class="kp-n">1</span><b>Total</b></div>');
+    var k=document.getElementById('kw-kemb'), kr=document.getElementById('kw-kurang'); if(!k) return;
+    var U=window._kwUang||0;
+    if(kurang){ var tv=bar.querySelector('.tb-val'), T=tv?parseInt(tv.textContent.replace(/\D/g,''),10)||0:0; k.className='red'; k.innerHTML='Kurang <b>'+rp(Math.max(0,T-U))+'</b>'; if(kr){ kr.innerHTML=kurang; kr.style.display='block'; } }
+    else { k.className=''; k.innerHTML=kemb?'Kembalian <b style="color:#b91c1c">'+kemb+'</b>':(U>0?'Kembalian <b>Rp 0</b> (pas)':'Kembalian <b>—</b>'); if(kr) kr.style.display='none'; }
+  }
+  var n=0; (function coba(){ if(susun()||++n>40) return; setTimeout(coba,250); })();
+  window._kwPayDebug={olah:olah};
 })();
 </script>
 </body>
