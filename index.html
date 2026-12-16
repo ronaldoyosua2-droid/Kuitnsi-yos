@@ -10675,7 +10675,7 @@ body.ui-dark .navbar.scrolled{background:rgba(15,23,42,.85)!important}
 .bt-c label{display:block;font-size:10.5px;color:var(--muted,#8a948e);font-weight:600;text-transform:uppercase;letter-spacing:.03em;margin-bottom:3px}
 .bt-c input,.bt-c select{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid var(--line,#e5e7eb);border-radius:8px;font-size:13px;background:var(--surface,#fff);color:var(--ink,#111)}
 .bt-c-s{flex:1 1 220px;min-width:190px}.bt-c-m{flex:0 0 104px}.bt-c-t{flex:0 0 112px}.bt-c-t b{display:block;font-size:14px;padding-top:6px}
-.bt-c-b{flex:0 0 116px}.bt-r.cic input.bt-bayar{border-color:#e8833a}
+.bt-c-b{flex:0 0 116px}input.bt-bayar.bt-man{border-color:#5a9a78!important;box-shadow:0 0 0 2px rgba(90,154,120,.15)}.bt-pin{display:inline-block;font-size:10.5px;background:#e9f3ec;color:#2f7a55;border-radius:6px;padding:1px 6px;font-weight:600;margin-top:3px}.bt-r.cic input.bt-bayar{border-color:#e8833a}
 .bt-c-a{display:flex;gap:6px;align-items:center;align-self:center;margin-left:auto;padding-top:14px}
 .bt-c .bt-sub{font-size:11px;color:var(--muted,#6b7280);margin-top:3px}.bt-c .bt-sub.w{color:#b4581a}
 @media(max-width:800px){.bt-c-s{flex-basis:100%}.bt-c-a{margin-left:0;padding-top:0;width:100%}}
@@ -10914,9 +10914,11 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
   function alokasi(card){
     var sisa=card.nominal||0;
     card.rows.forEach(function(r){ hitungRow(r); });
-    var ns=card.rows.filter(bukanSPP);
+    // v3.57.2: nominal yang diketik admin dikunci — dikurangkan dulu, sisanya dibagi ke baris lain
+    card.rows.forEach(function(r){ if(!r.bayarManual) return; r.bayar=Math.max(0,Number(r.bayar)||0); sisa-=r.bayar; if(!bukanSPP(r)){ var tg0=Math.max(0,(r.tagihan||0)-(r.potongan||0)); r.mode=r.bayar<tg0?'cicil':'lunas'; } else r.mode='lunas'; });
+    var ns=card.rows.filter(function(r){ return bukanSPP(r)&&!r.bayarManual; });
     card.rows.forEach(function(r){
-      if(bukanSPP(r)) return;
+      if(bukanSPP(r)||r.bayarManual) return;
       if(!r.tagihan){ r.bayar=0; r.mode='lunas'; return; }
       var tg=Math.max(0,r.tagihan-(r.potongan||0));
       var b=Math.min(tg, Math.max(0,sisa)); r.bayar=b; sisa-=b;
@@ -10990,6 +10992,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
       if(r.dari!=null&&typeof sppSebelumMulai==='function'&&sppSebelumMulai(r.nama,mKey(fromIdx(r.dari)))) b(lbl+': '+mKey(fromIdx(r.dari))+' sebelum siswa mulai sekolah ('+sppMulaiLabel(r.nama)+') — pilih bulan mulai '+sppMulaiLabel(r.nama)+' atau sesudahnya.');
       if(r.mode==='cicil'&&r.tagihan>0&&r.bayar>=r.tagihan) w(lbl+': mode Cicil — ketik nominal yang dibayar.');
       else if(r.mode==='cicil'&&r.tagihan>0) w(lbl+': dicicil, kurang '+rp(r.tagihan-r.bayar)+' (masuk tunggakan).');
+      if(!bukanSPP(r)&&r.bayarManual&&r.tagihan>0&&r.bayar>r.tagihan-(Number(r.potongan)||0)) b(lbl+': nominal diketik '+rp(r.bayar)+' lebih dari tagihan '+rp(r.tagihan-(Number(r.potongan)||0))+' — tambah bulan (Sampai) atau ketik ulang nominalnya.');
       total+=Number(r.bayar)||0;
     });
     if(c.rows.length&&allNama&&c.nominal){
@@ -11455,7 +11458,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
         h+='<div class="bt-c bt-c-t"><label>Tagihan</label><b>'+rp(r.tagihan)+'</b><div class="bt-sub'+(r.info&&r.info.length?' w':'')+'">'+(s?esc(s.kelas)+' · '+nb+' bln':'')+(r.info&&r.info.length?' · ada sisa lama':'')+'</div>'+(r.perpanjang&&!r.doneNo?'<span class="bt-b sm" style="margin-top:4px" onclick="btTanpaPanjang(\''+c.id+'\','+i+')" title="Kembalikan Sampai ke bulan tebakan semula">↺ Jangan perpanjang</span>':'')+'</div>'+rincianCicilHtml(r);
         h+='<div class="bt-c"><label>Status</label><span class="bt-tg"><span class="'+(r.mode!=='cicil'?'on':'')+'" onclick="btMode(\''+c.id+'\','+i+',\'lunas\')">Lunas</span><span class="'+(r.mode==='cicil'?'on c':'')+'" onclick="btMode(\''+c.id+'\','+i+',\'cicil\')">Cicil</span></span></div>';
         }
-        h+='<div class="bt-c bt-c-b"><label>Dibayar</label><input class="bt-bayar" type="number" value="'+(r.bayar||0)+'" onchange="btBayar(\''+c.id+'\','+i+',this.value)"'+dis+'><div class="bt-sub'+(r.mode==='cicil'?' w':'')+'">'+(bukanSPP(r)?'':(r.mode==='cicil'&&r.tagihan?'sisa '+rp(r.tagihan-r.bayar):(r.tagihan?'lunas':'')))+'</div></div>';
+        h+='<div class="bt-c bt-c-b"><label>Dibayar</label><input class="bt-bayar'+(r.bayarManual&&!r.doneNo?' bt-man':'')+'" type="number" value="'+(r.bayar||0)+'" onchange="btBayar(\''+c.id+'\','+i+',this.value)"'+dis+'>'+(r.bayarManual&&!r.doneNo?'<span class="bt-pin" title="Nominal diketik — tidak berubah saat siswa/bulan diganti">✎ diketik</span>':'')+'<div class="bt-sub'+(r.mode==='cicil'?' w':'')+'">'+(bukanSPP(r)?'':(r.mode==='cicil'&&r.tagihan?'sisa '+rp(r.tagihan-r.bayar):(r.tagihan?'lunas':'')))+'</div></div>';
         if(multi) h+='</div>';
       });
       if(multi) h+='</div>';
@@ -11467,6 +11470,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     var tot=c.rows.reduce(function(a,r){return a+(Number(r.bayar)||0);},0);
     if(c.rows.length) h+='<div class="bt-tot '+(tot===c.nominal?'good':'bad')+'"><span>'+(tot===c.nominal?'✓':'⚠')+' Total dibagi <b>'+rp(tot)+'</b> dari transfer <b>'+rp(c.nominal)+'</b></span><b>'+(tot===c.nominal?(function(){var u={};c.rows.forEach(function(r){u[r.nama||r.aiNama||Math.random()]=1;});return Object.keys(u).length;})()+' kuitansi':'selisih '+rp(c.nominal-tot))+'</b></div>';
     h+='<div class="bt-acts"><span class="bt-b" onclick="btTambahRow(\''+c.id+'\')">+ Siswa</span>';
+    if(c.rows.some(function(r){ return r.bayarManual&&!r.doneNo; })) h+='<span class="bt-b" onclick="btAuto(\''+c.id+'\',\'urut\')" title="Hapus nominal yang diketik, bagi ulang dari atas">↺ Bagi otomatis lagi</span>';
     if(c.rows.length>1) h+='<span class="bt-b" onclick="btAuto(\''+c.id+'\',\'urut\')">Siswa 1 lunas dulu</span><span class="bt-b" onclick="btAuto(\''+c.id+'\',\'balik\')">Siswa terakhir lunas dulu</span>';
     else if(c.rows.length) h+='<span class="bt-b" onclick="btAuto(\''+c.id+'\',\'urut\')">Hitung ulang</span>';
     h+='<span class="bt-b org" onclick="btTanya(\''+c.id+'\')">Tanya Wali Kelas</span><span class="bt-b" onclick="btUlang(\''+c.id+'\')">Baca ulang</span><span class="bt-b red" onclick="btHapus(\''+c.id+'\')">Hapus</span></div>';
@@ -11520,13 +11524,20 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     if(k>=1&&k<=r.cand.length){ var s=siswaByNama(r.cand[k-1]); window.btSiswa(id,i,s.nama+' — '+s.kelas); }
   };
   window.btBulan=function(id,i,k,v){ var c=C(id), r=c&&c.rows[i]; if(!r) return; r[k]=v===''?null:parseInt(v); if(k==='dari'&&(r.sampai==null||r.sampai<r.dari)) r.sampai=r.dari; r.bulanTebak=false; delete r.perpanjang; alokasi(c); render(); };
-  window.btMode=function(id,i,m){ var c=C(id), r=c&&c.rows[i]; if(!r||r.doneNo) return; hitungRow(r); r.mode=m; if(m==='lunas') r.bayar=r.tagihan; else if(r.bayar>=r.tagihan) r.bayar=0; render(); setTimeout(function(){ var el=document.querySelectorAll('#'+id+' .bt-bayar')[i]; if(el&&m==='cicil'){el.focus();el.select();} },30); };
+  window.btMode=function(id,i,m){ var c=C(id), r=c&&c.rows[i]; if(!r||r.doneNo) return; hitungRow(r); r.mode=m; if(m==='lunas'){ r.bayar=r.tagihan; r.bayarManual=true; } else if(r.bayar>=r.tagihan){ r.bayar=0; delete r.bayarManual; } render(); setTimeout(function(){ var el=document.querySelectorAll('#'+id+' .bt-bayar')[i]; if(el&&m==='cicil'){el.focus();el.select();} },30); };
   window.btJenis=function(id,i,v){ var c=C(id), r=c&&c.rows[i]; if(!r) return; r.jenis=v; if(v==='SPP'){ r.ket=''; r.nomAI=0; if(r.dari==null&&r.nama){ var nb=sppBulanBerikutnya(r.nama); if(nb){ r.dari=mIdx({b:nb.bulan,th:nb.tahun}); r.sampai=r.dari; r.bulanTebak=true; } } } else if(!r.ket) r.ket=JENIS_LBL[v]||v; btLog('Data dikoreksi',c,{ket:'Jenis siswa '+(i+1)+' → '+v}); alokasi(c); render(); };
   window.btTambahItem=function(id,i){ var c=C(id), r=c&&c.rows[i]; if(!r||!r.nama) return; var k=i; c.rows.forEach(function(x,j){ if(x.nama===r.nama) k=j; });
     c.rows.splice(k+1,0,{aiNama:'',aiKelas:'',cand:[],nama:r.nama,dari:null,sampai:null,jenis:'Lainnya',ket:'',nomAI:0,bayar:0,mode:'lunas',potongan:0,potKet:''}); alokasi(c); render(); };
   window.btKet=function(id,i,v){ var c=C(id), r=c&&c.rows[i]; if(!r) return; r.ket=String(v||'').trim(); render(); };
-  window.btBayar=function(id,i,v){ var c=C(id), r=c&&c.rows[i]; if(!r) return; if(bukanSPP(r)){ r.bayar=Math.max(0,parseInt(v)||0); r.nomAI=r.bayar; r.mode='lunas'; render(); return; } hitungRow(r); r.bayar=Math.max(0,parseInt(v)||0); if(r.tagihan&&r.bayar>r.tagihan) r.bayar=r.tagihan; r.mode=r.bayar<r.tagihan?'cicil':'lunas'; render(); };
-  window.btAuto=function(id,how){ var c=C(id); if(!c) return; if(how==='balik'){ c.rows.reverse(); alokasi(c); c.rows.reverse(); } else alokasi(c); render(); };
+  window.btBayar=function(id,i,v){ var c=C(id), r=c&&c.rows[i]; if(!r) return; r.bayarManual=true;
+    if(bukanSPP(r)){ r.bayar=Math.max(0,parseInt(v)||0); r.nomAI=r.bayar; r.mode='lunas'; alokasi(c); render(); return; }
+    hitungRow(r); r.bayar=Math.max(0,parseInt(v)||0);
+    // v3.57.2: lebih dari tagihan bulan yang dipilih → Sampai diperpanjang (bulan terakhir cicil), tidak dipotong lagi
+    if(r.dari!=null&&r.nama){ var n=0, pot=Number(r.potongan)||0; if(r.sampai==null||r.sampai<r.dari) r.sampai=r.dari;
+      while(r.tagihan-pot<r.bayar&&n<24){ r.sampai++; n++; hitungRow(r); }
+      if(n){ r.bulanTebak=false; btLog('Data dikoreksi',c,{ket:'Siswa '+(i+1)+': Sampai diperpanjang '+n+' bulan mengikuti nominal yang diketik'}); } }
+    alokasi(c); render(); };
+  window.btAuto=function(id,how){ var c=C(id); if(!c) return; c.rows.forEach(function(r){ if(!r.doneNo) delete r.bayarManual; }); if(how==='balik'){ c.rows.reverse(); alokasi(c); c.rows.reverse(); } else alokasi(c); render(); };
   window.btTambahRow=function(id){ var c=C(id); if(!c) return; c.rows.push({aiNama:'',cand:[],nama:'',dari:null,sampai:null}); render(); };
   window.btHapusRow=function(id,i){ var c=C(id); if(!c) return; c.rows.splice(i,1); alokasi(c); render(); };
   window.btTanya=function(id){
@@ -14225,12 +14236,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.57.1';
-window.APP_BUILD='2026-12-14';
-window.APP_NOTES='Kotak Pembayaran di bawah form Kwitansi lebih rapi + bulan SPP Sampai tidak bisa sebelum Dari.';
-window.APP_WN={"v": "3.57.1", "new": ["The bottom of the Kwitansi form is one tidy Payment box, top to bottom: ① Total → ② Money received + change → Reset (left) and a big Create Receipt button (right). On phones the buttons are full width."], "fixed": ["SPP months: From and To lists now show month + year (e.g. January 2027). To starts one month after From and shows how many months. If To ends up earlier than From, To is cleared (1 month only) with a small notice.", "The 🔍 view button for a Buku Kas transfer proof photo no longer errors."]};
+window.APP_VERSION='3.57.2';
+window.APP_BUILD='2026-12-16';
+window.APP_NOTES='Bukti Transfer: nominal per siswa yang diketik tidak ke-reset lagi.';
+window.APP_WN={"v": "3.57.2", "new": [], "fixed": ["Bukti Transfer: the amount you type for each student is locked (✎ typed) and no longer resets when you change a student, change months or add a student. The rest of the transfer goes to the students you did not type.", "Typing more than the selected months' bill now extends To automatically (last month becomes an installment) instead of cutting the amount back.", "New ↺ Split automatically again button to clear typed amounts and split from the top."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.57.2','2026-12-16','Bukti Transfer: nominal per siswa yang diketik dikunci (✎ diketik) — tidak ke-reset saat ganti siswa/bulan/tambah siswa, sisa transfer ke siswa lain; lebih dari tagihan → Sampai diperpanjang otomatis; tombol ↺ Bagi otomatis lagi'],
   ['3.57.1','2026-12-14','Kotak Pembayaran (① Total → ② Uang diterima + Kembalian → Reset · Buat Kwitansi); bulan SPP Dari/Sampai pakai bulan + tahun, Sampai mulai 1 bulan setelah Dari, Sampai lebih awal dikosongkan + pesan; perbaikan tombol lihat foto bukti TF Buku Kas'],
   ['3.57.0','2026-12-14','Last Entry Bukti Transfer: daftar teks per tanggal transfer + kotak Terakhir dikerjakan, cari, 30/90 hari/semua; Buku Kas: tombol 📎 Tambah bukti TF di baris Transfer (kamera/galeri/file PC/Ctrl+V) → otomatis ke Drive setelah kuitansi dibuat, link di kuitansi; tanda 📎 / belum ada bukti di Rekord Siswa & Last Entry Buku Kas'],
   ['3.56.2','2026-12-10','Ikon garis untuk menu Kalkulator SPP, Kalkulator, Surat Keterangan (tampil di sidebar mini & HP)'],
