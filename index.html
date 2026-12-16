@@ -4301,7 +4301,8 @@ function cicHitungSiswa(i, siswa, nominal){
 function cicLabel(result, thn){
   if(!result||!result.length) return 'SPP';
   const d=result[0].label, z=result[result.length-1].label;
-  return d===z?'SPP '+d:'SPP '+d.split(' ')[0]+' - '+z.split(' ')[0]+' '+thn+' ('+result.length+'x)';
+  const yd=d.split(' ')[1], yz=z.split(' ')[1];
+  return d===z?'SPP '+d:(yd&&yz&&yd!==yz?'SPP '+d+' - '+z+' ('+result.length+'x)':'SPP '+d.split(' ')[0]+' - '+z.split(' ')[0]+' '+(yz||thn)+' ('+result.length+'x)');
 }
 function hitungCicilanMulti(i){
   const it=itemList[i]; if(it.sppDari===undefined) return;
@@ -4419,7 +4420,7 @@ function hitungCicilanSPP(i){
   } else {
     const dariParts = dariLabel.split(' ');
     const sampaiParts = sampaiLabel.split(' ');
-    itemList[i].label = 'SPP ' + dariParts[0] + ' - ' + sampaiParts[0] + ' ' + thn + ' ('+qty+'x)';
+    itemList[i].label = (dariParts[1]&&sampaiParts[1]&&dariParts[1]!==sampaiParts[1]) ? 'SPP ' + dariLabel + ' - ' + sampaiLabel + ' ('+qty+'x)' : 'SPP ' + dariParts[0] + ' - ' + sampaiParts[0] + ' ' + (sampaiParts[1]||thn) + ' ('+qty+'x)';
   }
   itemList[i].qty = qty;
   // Update sampai bulan (hanya bila Sampai tidak dipilih manual)
@@ -11730,11 +11731,23 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     var G=c.rows.map(function(x,k){return k;}).filter(function(k){ var x=c.rows[k]; return k===i||(x.nama===r0.nama&&!x.doneNo); });
     var iS=G.filter(function(k){ return !bukanSPP(c.rows[k])&&c.rows[k].dari!=null; })[0], r=iS!=null?c.rows[iS]:null;
     var lain=G.filter(function(k){ return k!==iS; });
+    // v3.57.4: beberapa baris SPP siswa yang sama — bulan bersambung → 1 item SPP (Mode Cicilan, nominal = jumlah, bulan terlama dulu); tidak bersambung → item SPP tambahan
+    var SP=G.filter(function(k){ return !bukanSPP(c.rows[k])&&c.rows[k].dari!=null; }).sort(function(x,y){ return c.rows[x].dari-c.rows[y].dari; });
+    if(SP.length>1){ var ujung=function(x){ return x.sampai!=null&&x.sampai>=x.dari?x.sampai:x.dari; }, sambung=true;
+      for(var q=1;q<SP.length;q++){ if(c.rows[SP[q]].dari!==ujung(c.rows[SP[q-1]])+1) sambung=false; }
+      if(sambung){ var tot=SP.reduce(function(a,k){ return a+(Number(c.rows[k].bayar)||0); },0);
+        r={dari:c.rows[SP[0]].dari,sampai:ujung(c.rows[SP[SP.length-1]]),mode:'cicil',bayar:tot,potongan:0}; iS=SP[0]; lain=G.filter(function(k){ return SP.indexOf(k)<0; }); }
+      else { iS=SP[0]; r=Object.assign({},c.rows[iS],{mode:'cicil'}); lain=G.filter(function(k){ return k!==iS; }); } }
     showPage('kwitansi');
     resetForm();
     var tg=$('inp-tanggal'); if(tg&&c.tanggal){ tg.value=c.tanggal; tg.dispatchEvent(new Event('input',{bubbles:true})); tg.dispatchEvent(new Event('change',{bubbles:true})); }
     siswaList=[{nama:s.nama,kelas:s.kelas}]; renderSiswaForms();
-    function addLain(){ lain.forEach(function(k){ var x=c.rows[k]; if(!bukanSPP(x)) return; tambahItemForm(); var j=itemList.length-1;
+    function addLain(){ lain.forEach(function(k){ var x=c.rows[k];
+      if(!bukanSPP(x)){ if(x.dari==null) return; tambahItemForm(); var j2=itemList.length-1; onItemTipeChange(j2,'SPP'); // v3.57.4: SPP tambahan (bulan tidak bersambung)
+        var a2=fromIdx(x.dari), z2=fromIdx(x.sampai!=null&&x.sampai>=x.dari?x.sampai:x.dari); itemList[j2].sppTahun=a2.th; itemList[j2].sppTahunSampai=z2.th;
+        onSppBulanDari(j2,String(a2.b)); if(mIdx(z2)!==mIdx(a2)) onSppBulanSampai(j2,String(z2.b));
+        onSppCicilanToggle(j2,true); itemList[j2].sppCicilanNominal=Number(x.bayar)||0; hitungCicilanSPP(j2); return; }
+      tambahItemForm(); var j=itemList.length-1;
       var tp=x.jenis==='Pengembangan'?'Pengembangan':x.jenis==='Pendaftaran'?'Pendaftaran':'Lainnya';
       onItemTipeChange(j,tp); var lbl=(x.ket||JENIS_LBL[x.jenis]||x.jenis); if(tp==='Lainnya'&&x.jenis!=='Lainnya'&&!new RegExp(x.jenis==='Seragam'?'seragam|baju':x.jenis,'i').test(lbl)) lbl=(JENIS_LBL[x.jenis]||x.jenis)+' - '+lbl;
       onItemLabelInput(j,lbl); itemList[j].label=lbl;
@@ -14241,12 +14254,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.57.3';
+window.APP_VERSION='3.57.4';
 window.APP_BUILD='2026-12-16';
-window.APP_NOTES='Buku Kas: batang geser tabel menempel di bawah judul kolom.';
-window.APP_WN={"v": "3.57.3", "new": [], "fixed": ["Buku Kas: the sideways scrollbar now also sits under the sticky column headers, so you can scroll the table sideways from any row without going to the bottom first.", "The right end of the table has extra space so the Status column is not covered by the Daftar Siswa and ✎ buttons."]};
+window.APP_NOTES='Bukti TF: 2 baris SPP siswa yang sama ikut masuk ke kuitansi.';
+window.APP_WN={"v": "3.57.4", "new": [], "fixed": ["Bukti Transfer → receipt: when one student has two SPP lines (e.g. an old balance for December plus January–June), both now go into the receipt. Months that follow each other become one SPP item (installment mode, oldest month first); months with a gap become a second SPP item on the same receipt."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.57.4','2026-12-16','Bukti TF → kuitansi: beberapa baris SPP siswa yang sama ikut semua (bulan bersambung → 1 item SPP Mode Cicilan; tidak bersambung → item SPP tambahan)'],
   ['3.57.3','2026-12-16','Buku Kas: batang geser ke samping menempel di bawah judul kolom (tidak perlu turun ke bawah tabel); ruang kosong di kanan tabel agar kolom Status tidak tertutup tombol'],
   ['3.57.2','2026-12-16','Bukti Transfer: nominal per siswa yang diketik dikunci (✎ diketik) — tidak ke-reset saat ganti siswa/bulan/tambah siswa, sisa transfer ke siswa lain; lebih dari tagihan → Sampai diperpanjang otomatis; tombol ↺ Bagi otomatis lagi'],
   ['3.57.1','2026-12-14','Kotak Pembayaran (① Total → ② Uang diterima + Kembalian → Reset · Buat Kwitansi); bulan SPP Dari/Sampai pakai bulan + tahun, Sampai mulai 1 bulan setelah Dari, Sampai lebih awal dikosongkan + pesan; perbaikan tombol lihat foto bukti TF Buku Kas'],
