@@ -14266,12 +14266,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.59.1';
+window.APP_VERSION='3.59.2';
 window.APP_BUILD='2026-12-16';
-window.APP_NOTES='Last Entry Bukti TF: jam kuitansi dibuat saat urut tanggal diproses + kotak 2 baris.';
-window.APP_WN={"v": "3.59.1", "new": [], "fixed": ["Last Entry Bukti Transfer, sorted by date processed: the left column now shows the time the receipt was made (newest on top); the transfer date and time move to the bank column. It no longer looks like transfers from the future.", "The 📌 box now has two lines: 'Last processed …' and 'Newest transfer already entered …'."]};
+window.APP_NOTES='Perbaikan: kuitansi tetap dibuat setelah pilih Ya di peringatan tunggakan.';
+window.APP_WN={"v": "3.59.2", "new": [], "fixed": ["After choosing 'Ya, lanjut' on the SPP arrears warning (shown after picking Kas / Transfer), the receipt is now actually created. Pop-ups started from a button that has already disappeared fall back to the browser's own confirm so nothing gets lost."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.59.2','2026-12-17','Perbaikan: Ya di PERINGATAN TUNGGAKAN SPP (setelah pilih Kas/Transfer) kini benar-benar membuat kuitansi; popup dari tombol yang sudah hilang → confirm browser'],
   ['3.59.1','2026-12-16','Last Entry Bukti TF: urut tanggal diproses → jam kuitansi dibuat (transfer tgl/jam di kolom bank); kotak 📌 2 baris (terakhir diproses + transfer terbaru)'],
   ['3.59.0','2026-12-16','📒 Utang lama (dari buku) di Rekord + ikut Tunggakan/Tagihan/Excel + bayar dari form Kwitansi; ⚠ peringatan > 3 bulan belum bayar (Admin & form); lampiran surat rekomendasi (foto/PDF/Word → Drive, oren bila belum); popup gaya aplikasi; Buku Kas: kartu selesai ringkas 1 baris + hitung ulang dilewati bila data tidak berubah'],
   ['3.58.0','2026-12-16','Jenis di baris SPP Bukti TF; 📎 Tambah bukti dari Rekord Siswa; nomor surat ⌨ diketik / ✍ tulis tangan; Kurang / utang di kotak Total (baris uang: Uang kurang); Batalkan kartu ikut menghentikan bacaan AI di perangkat lain; label Bukti Transfer BETA'],
@@ -16504,8 +16505,11 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
     document.addEventListener('keydown',kd,true); bg.querySelector('.kp-ok').onclick=function(){ selesai(true); }; var no=bg.querySelector('.kp-no'); if(no) no.onclick=function(){ selesai(false); };
     setTimeout(function(){ var b=bg.querySelector('.kp-ok'); if(b) b.focus(); },30); }
   window.alert=function(msg){ tampil({tipe:'a',msg:msg}); };
+  // v3.59.2: confirm di dalam pilihan Kas/Transfer (mis. PERINGATAN TUNGGAKAN SPP) → bila Ya, pilihan Kas/Transfer diulang dengan konteks yang sama
+  var MET=null; setTimeout(function(){ var _mp=window._metodePilih; if(typeof _mp!=='function') return; window._metodePilih=function(val){ var snap={val:val,ctx:window._metodeCtx}; MET=snap; try{ return _mp.apply(this,arguments); } finally{ if(MET===snap) MET=null; } }; },0);
   window.confirm=function(msg){ var k=String(msg); if(IZIN[k]&&Date.now()-IZIN[k]<4000){ delete IZIN[k]; return true; }
-    var baru=KLIK.sync&&KLIK.el&&KLIK.sig&&!/Batal\s*=|OK\s*=|Pilih Batal/i.test(k);
+    if(MET&&MET.ctx&&!/Batal\s*=|OK\s*=|Pilih Batal/i.test(k)){ var sn=MET; tampil({tipe:'c',msg:msg,cb:function(ya){ if(!ya) return; IZIN[k]=Date.now(); window._metodeCtx=sn.ctx; try{ window._metodePilih(sn.val); } finally{ setTimeout(function(){ delete IZIN[k]; },4000); } }}); return false; }
+    var baru=KLIK.sync&&KLIK.el&&KLIK.sig&&!/Batal\s*=|OK\s*=|Pilih Batal/i.test(k)&&document.body.contains(KLIK.el)&&KLIK.el.getClientRects().length>0;
     if(!baru||KLIK.replay) return NC.call(window,msg); // bukan langsung dari klik tombol, atau Batal punya arti lain → confirm browser biasa
     var sig=KLIK.sig, el=KLIK.el;
     tampil({tipe:'c',msg:msg,cb:function(ya){ if(!ya) return; IZIN[k]=Date.now();
