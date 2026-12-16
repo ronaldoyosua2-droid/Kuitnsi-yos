@@ -6426,6 +6426,7 @@ function buatKwitansi(){
   if(warningList.length>0){
     const lanjut = confirm('PERINGATAN TUNGGAKAN SPP\n\n'+warningList.join('\n')+'\n\nTetap buat kuitansi?');
     if(!lanjut) return;
+    window._kwTgLewat={list:warningList.slice(),w:Date.now()}; // v3.60: dicatat di log setelah kuitansi tersimpan
   }
   const now = new Date();
   const jamStr = now.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
@@ -11117,6 +11118,18 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
         .catch(function(e){ c.state='error'; c.err=e.message; render(); });
     });
   }
+  // v3.60: baca AI satu per satu (jeda 2,5 dtk); kuota penuh (429) → tunggu 60 dtk lalu lanjut otomatis (maks 3×)
+  var AIQ=Promise.resolve(), AI_JEDA=0, AI_TUNGGU=0, _bacaAsli=bacaAI;
+  function tidur(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function mmss(ms){ var d=Math.max(0,Math.ceil(ms/1000)); return Math.floor(d/60)+':'+String(d%60).padStart(2,'0'); }
+  bacaAI=function(imgs,extra,onStatus,prompt,opt){ var st=function(t){ try{ onStatus&&onStatus(t); }catch(e){} };
+    AI_TUNGGU++; if(AI_TUNGGU>1) st('⏳ Menunggu giliran dibaca AI ('+(AI_TUNGGU-1)+' di depan)…');
+    var jalan=async function(){ AI_TUNGGU--;
+      for(var k=0;k<4;k++){
+        while(Date.now()<AI_JEDA){ st('⏳ Kuota AI penuh — lanjut otomatis '+mmss(AI_JEDA-Date.now())); await tidur(1000); }
+        try{ return await Promise.race([_bacaAsli(imgs,extra,onStatus,prompt,opt),tidur(180000).then(function(){ throw new Error('Terputus — AI tidak menjawab 3 menit (cek internet), klik Baca ulang.'); })]); }
+        catch(e){ if(!/Kuota AI habis|quota|exceeded/i.test(e&&e.message||'')||k===3) throw e; AI_JEDA=Math.max(AI_JEDA,Date.now()+60000); try{ kwBug('ai','Kuota AI penuh — jeda 60 dtk lalu dicoba lagi','percobaan '+(k+1)+'/3'); }catch(x){} } } };
+    var pr=AIQ.then(jalan,jalan); AIQ=pr.then(function(){ return tidur(2500); },function(){ return tidur(2500); }); return pr; };
   async function proses(c){
     if(!c._paksa&&typeof hpTunda==='function'&&hpTunda()){ c.state='antri'; c.err=''; c.statusTxt=''; c.antriSejak=Date.now(); render(); return; }
     delete c._paksa;
@@ -11137,7 +11150,7 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
     render();
   }
   // batas waktu baca AI: 3 menit
-  function bacaBatas(pr){ return Promise.race([pr,new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('Terputus — AI tidak menjawab 3 menit (cek internet), klik Baca ulang.')); },180000); })]); }
+  function bacaBatas(pr){ return Promise.race([pr,new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('Terputus — AI tidak menjawab 3 menit (cek internet), klik Baca ulang.')); },900000); })]); } // v3.60: batas 3 mnt kini per percobaan (di antrian); ini batas pengaman total
   var JENIS_LBL={Seragam:'Seragam / baju',Buku:'Buku',Pengembangan:'Pengembangan',Pendaftaran:'Pendaftaran',Lainnya:'Lainnya'};
   function jenisNorm(j,ket){ var x=(String(j||'')+' '+String(ket||'')).toLowerCase();
     if(!j||/^\s*spp/.test(String(j).toLowerCase())) return 'SPP';
@@ -14266,12 +14279,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.59.2';
+window.APP_VERSION='3.60.0';
 window.APP_BUILD='2026-12-16';
-window.APP_NOTES='Perbaikan: kuitansi tetap dibuat setelah pilih Ya di peringatan tunggakan.';
-window.APP_WN={"v": "3.59.2", "new": [], "fixed": ["After choosing 'Ya, lanjut' on the SPP arrears warning (shown after picking Kas / Transfer), the receipt is now actually created. Pop-ups started from a button that has already disappeared fall back to the browser's own confirm so nothing gets lost."]};
+window.APP_NOTES='Bukti TF di form Kwitansi & detail kuitansi, jeda otomatis saat kuota AI penuh, log kuitansi walau ada tunggakan.';
+window.APP_WN={"v": "3.60.0", "new": ["Kwitansi form: ③ 📎 Transfer proof (optional) in the Payment box — camera, gallery, PC file or Ctrl+V. If the receipt is made as Transfer, the photo goes to Drive automatically and is linked to the receipt. Skip it and the receipt is marked 'belum ada bukti' (add it later).", "Receipt detail: transfer receipts without proof get a 📎 Add proof button.", "Receipts made even though earlier SPP months are unpaid are now recorded: Activity log (student, months skipped, receipt no.) and Log Bug (count only)."], "fixed": ["AI quota full (429): cards are no longer all failed at once. Reading goes one at a time; when the quota is full the queue waits 60 seconds and continues by itself (up to 3 tries)."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.60.0','2026-12-17','📎 Bukti TF di form Kwitansi (opsional, otomatis ke Drive bila Transfer) & di detail kuitansi; baca AI satu per satu + jeda otomatis 60 dtk saat kuota penuh (maks 3×); kuitansi walau ada tunggakan dicatat di Log Aktivitas & Log Bug'],
   ['3.59.2','2026-12-17','Perbaikan: Ya di PERINGATAN TUNGGAKAN SPP (setelah pilih Kas/Transfer) kini benar-benar membuat kuitansi; popup dari tombol yang sudah hilang → confirm browser'],
   ['3.59.1','2026-12-16','Last Entry Bukti TF: urut tanggal diproses → jam kuitansi dibuat (transfer tgl/jam di kolom bank); kotak 📌 2 baris (terakhir diproses + transfer terbaru)'],
   ['3.59.0','2026-12-16','📒 Utang lama (dari buku) di Rekord + ikut Tunggakan/Tagihan/Excel + bayar dari form Kwitansi; ⚠ peringatan > 3 bulan belum bayar (Admin & form); lampiran surat rekomendasi (foto/PDF/Word → Drive, oren bila belum); popup gaya aplikasi; Buku Kas: kartu selesai ringkas 1 baris + hitung ulang dilewati bila data tidak berubah'],
@@ -16518,6 +16532,73 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       KLIK.replay=true; try{ tgt.click(); } finally{ KLIK.replay=false; } setTimeout(function(){ delete IZIN[k]; },4000); }});
     return false; };
   window._kpDebug={antri:function(){ return ANTRI.length; },aktif:function(){ return AKTIF; }};
+})();
+</script>
+<script>
+/* v3.60: ③ 📎 Bukti TF di form Kwitansi (opsional) + 📎 di detail kuitansi + catat kuitansi walau ada tunggakan */
+(function(){
+  function $(i){ return document.getElementById(i); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  var NB=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  var css=document.createElement('style'); css.textContent='#kw-tf{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line,#edf0f2);font-size:13px}#kw-tf .kp-n{margin-right:2px}#kw-tf .tfb{display:inline-block;border:1px dashed #2f6fa8;color:#2f6fa8;border-radius:8px;padding:3px 9px;font-weight:600;font-size:12px;cursor:pointer;background:#fff}#kw-tf img{width:38px;height:30px;object-fit:cover;border-radius:6px;border:1px solid #cfdbe6;cursor:zoom-in}#kw-tf .g{color:var(--text2,#6b7280);font-size:12px}#kw-tf .w{color:#b4581a;font-size:12px}@media print{#kw-tf{display:none!important}}';
+  document.head.appendChild(css);
+  var FT=[], TUNDA=null, UP=false;
+  function kecil(file){ return new Promise(function(res,rej){ var fr=new FileReader(); fr.onerror=function(){ rej(new Error('Gagal membaca file')); };
+    fr.onload=function(){ var im=new Image(); im.onerror=function(){ rej(new Error('File bukan gambar')); }; im.onload=function(){ var k=Math.min(1,1800/Math.max(im.width,im.height)), cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k); var x=cv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cv.width,cv.height); x.drawImage(im,0,0,cv.width,cv.height); res(cv.toDataURL('image/jpeg',0.88)); }; im.src=fr.result; }; fr.readAsDataURL(file); }); }
+  function gambar(){ var w=$('kw-tf'); if(!w) return;
+    var h='<span class="kp-n">3</span><b>📎 Bukti transfer</b> <span class="g">(opsional — dipakai bila metode Transfer)</span>';
+    if(UP) h+='<span class="g"><span class="bt-spin"></span> mengirim ke Drive…</span>';
+    else if(TUNDA) h+='<span class="w">☁ bukti '+esc(TUNDA.no)+' belum di Drive ('+esc(TUNDA.err||'gagal')+')</span> <span class="tfb" data-k="ulang">↻ coba lagi</span>';
+    if(FT.length) h+=FT.map(function(u,i){ return '<img src="'+u+'" data-z="'+i+'" title="Lihat">'; }).join('')+'<span class="g">'+FT.length+' foto · ikut disimpan saat Buat Kwitansi (Transfer)</span> <span class="tfb" data-k="hapus" style="border-color:#e8b4b4;color:#b33a3a">✕ hapus</span>';
+    h+=' <span class="tfb" data-k="cam">📷</span><span class="tfb" data-k="gal">🖼 Galeri / 📁 file</span><span class="g">· bisa Ctrl+V</span>';
+    w.innerHTML=h; }
+  function pasang(){ var ub=$('kw-uang'), row=ub&&ub.parentElement; if(!row||!row.classList.contains('kw-pay')) return false; if($('kw-tf')) return true;
+    var d=document.createElement('div'); d.id='kw-tf'; row.insertBefore(d,ub.nextSibling); gambar();
+    d.addEventListener('click',function(e){ var t=e.target.closest('[data-k],[data-z]'); if(!t) return;
+      if(t.dataset.z!=null){ try{ kwGaleri(FT,+t.dataset.z,function(k){ return 'Bukti transfer ('+(k+1)+'/'+FT.length+')'; }); }catch(er){} return; }
+      var k=t.dataset.k; if(k==='hapus'){ FT=[]; gambar(); return; } if(k==='ulang'&&TUNDA){ kirim(TUNDA.recIds,TUNDA.urls); return; }
+      var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; if(k==='cam') inp.setAttribute('capture','environment'); else inp.multiple=true; inp.style.display='none'; document.body.appendChild(inp);
+      inp.onchange=function(){ var F=[].slice.call(inp.files||[]); inp.remove(); tambah(F); }; inp.click(); });
+    return true; }
+  function tambah(F){ Promise.all(F.map(function(f){ return kecil(f).catch(function(){ return null; }); })).then(function(L){ L=L.filter(Boolean); if(!L.length) return; FT=FT.concat(L).slice(0,4); gambar(); }); }
+  window.addEventListener('paste',function(e){ var pg=$('page-kwitansi'); if(!pg||!pg.classList.contains('active')||!$('kw-tf')) return; if(document.querySelector('#rk-tfm,#bk-tfm,#kp-bg')) return;
+    var it=[].slice.call((e.clipboardData&&e.clipboardData.items)||[]).filter(function(x){ return x.type&&x.type.indexOf('image/')===0; }); if(!it.length) return; e.preventDefault(); tambah(it.map(function(x){ return x.getAsFile(); }).filter(Boolean)); },true);
+  var n=0; (function coba(){ if(pasang()||++n>40) return; setTimeout(coba,300); })();
+  function kirim(recIds,urls){ var rw=getRiwayat(), R=rw.filter(function(r){ return recIds.indexOf(r.id)>=0; }); if(!R.length) return; if(!window.kwDrv){ TUNDA={recIds:recIds,urls:urls,no:R[0].no,err:'Drive belum diatur'}; gambar(); return; }
+    var r0=R[0], t=String(r0.tanggal||new Date().toISOString().slice(0,10)), y=t.slice(0,4), mo=parseInt(t.slice(5,7),10)-1, dd=parseInt(t.slice(8,10),10);
+    var nm=R.map(function(r){ return String(r.nama||'').split('(')[0].trim(); }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(' & '), tot=R.reduce(function(a,r){ return a+(Number(r.nominalBayar)||0); },0), nos=R.map(function(r){ return r.no; }).join(' & ');
+    UP=true; TUNDA=null; gambar(); var hasil=[], k=0;
+    (function next(){ if(k>=urls.length){ UP=false; var rw2=getRiwayat(); rw2.forEach(function(x){ if(recIds.indexOf(x.id)>=0&&!x.buktiTf) x.buktiTf={sumber:'Form',sig:'fm:'+recIds[0],tglTf:x.tanggal||'',nominalTf:tot,bank:'',jam:'',driveUrl:hasil[0].url,driveUrls:hasil.map(function(h){ return h.url; })}; }); setRiwayat(rw2);
+        try{ addLog('edit',nm,'Bukti TF disimpan ke Drive: '+nos); }catch(e){} gambar(); return; }
+      window.kwDrv({action:'upload',data:urls[k].split(',')[1],mime:'image/jpeg',nama:(nm+' · Rp '+tot.toLocaleString('id-ID')+' · '+nos+(urls.length>1?' ('+(k+1)+')':'')+'.jpg').replace(/\s+/g,' '),bulan:t.slice(0,7),ket:'Bukti transfer (form Kwitansi) · '+nm+' · '+nos,sub:['Bukti Transfer',nm],jalur:(mo>=0&&dd)?['Tahun '+y,NB[mo],dd+' '+NB[mo]+' '+y]:null})
+        .then(function(j){ hasil.push({url:j.url}); k++; next(); })
+        .catch(function(e){ UP=false; TUNDA={recIds:recIds,urls:urls,no:nos,err:e.message}; gambar(); }); })(); }
+  // setelah kuitansi tersimpan
+  function hook(){ var _bk=window.buatKwitansi; if(typeof _bk!=='function'||_bk._tf60) return;
+    var g=function(){ var before=window._lastNewRecs; var ret=_bk.apply(this,arguments);
+      try{ var baru=window._lastNewRecs&&window._lastNewRecs!==before?window._lastNewRecs:null;
+        if(baru&&baru.length){
+          // ③ bukti dari form
+          if(FT.length){ var tf=baru.filter(function(r){ return r.metode==='Transfer'&&!r.buktiTf; }); var urls=FT.slice(); FT=[];
+            if(tf.length) setTimeout(function(){ kirim(tf.map(function(r){ return r.id; }),urls); },300); else { gambar(); setTimeout(function(){ alert('Foto bukti tidak disimpan karena kuitansi dibuat dengan metode Kas.'); },400); } }
+          // kuitansi walau ada tunggakan
+          var L=window._kwTgLewat; if(L&&Date.now()-L.w<5*60000){ window._kwTgLewat=null; var bln=0;
+            L.list.forEach(function(x){ var m=String(x).split(':').slice(1).join(':'); bln+=m?m.split(',').filter(function(s){ return s.trim(); }).length:0; });
+            baru.forEach(function(r){ var ws=L.list.filter(function(x){ return String(x).indexOf(r.nama)>=0; }).map(function(x){ return String(x).replace(/^[*•\s]+/,''); }).join(' ; ');
+              try{ addLog('kwitansi',r.nama,'⚠ Kuitansi dibuat walau ada tunggakan · '+(ws||L.list.join(' ; '))+' · '+(r.bayarLabel||'')+' · '+r.no); }catch(e){} });
+            try{ kwBug('ui','Kuitansi dibuat walau ada tunggakan',bln+' bulan dilewati'); }catch(e){} } } }catch(e){ console.warn('tf60',e); }
+      return ret; }; g._tf60=1; window.buatKwitansi=g; }
+  if(document.readyState==='loading') window.addEventListener('load',function(){ setTimeout(hook,3800); }); else setTimeout(hook,3800);
+  var _rf=null; setTimeout(function(){ _rf=window.resetForm; if(typeof _rf==='function') window.resetForm=function(){ var r=_rf.apply(this,arguments); FT=[]; try{ gambar(); }catch(e){} return r; }; },3900);
+  // 📎 di detail kuitansi
+  setTimeout(function(){ var _o=window.openTrxModal; if(typeof _o!=='function') return; window.openTrxModal=function(id){ var r=_o.apply(this,arguments);
+      try{ document.querySelectorAll('.trx-tf-add').forEach(function(e){ e.remove(); }); var rec=(getRiwayat()||[]).find(function(x){ return x.id===id; }), tg=$('trx-modal-tgl');
+        var lihat=false; try{ lihat=!!(window.kwHpLihat&&window.kwHpLihat()); }catch(x){}
+        if(rec&&rec.metode==='Transfer'&&!rec.buktiTf&&tg&&tg.parentNode&&!lihat&&window.kwTfTambah){ var d=document.createElement('div'); d.className='trx-tf-add'; d.style.cssText='margin-top:6px;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+          d.innerHTML='<span>📷 Belum ada bukti transfer</span><span class="rk-tfb" style="background:#fff">📎 Tambah bukti</span>'; tg.parentNode.insertBefore(d,tg.nextSibling);
+          d.querySelector('.rk-tfb').onclick=function(e){ window.kwTfTambah(this,id,e); var cek=setInterval(function(){ var x=(getRiwayat()||[]).find(function(q){ return q.id===id; }); if(x&&x.buktiTf){ clearInterval(cek); try{ window.openTrxModal(id); }catch(er){} } },1500); setTimeout(function(){ clearInterval(cek); },120000); }; } }catch(e){ console.warn(e); }
+      return r; }; },4000);
+  window._kwTfForm={FT:function(){ return FT; },tambah:tambah,tunda:function(){ return TUNDA; }};
 })();
 </script>
 </body>
