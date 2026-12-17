@@ -504,15 +504,66 @@ function tgSaringKelas(items){
   if((document.getElementById('tg-lalu')||{}).checked) return items||[];
   return (items||[]).filter(function(it){ var k=String(it&&it.keterangan||''); return !/\(TA lalu/.test(k) && !/^Utang lama:/.test(k); });
 }
+// v3.61.0: gabung bulan SPP berurutan (tarif & jenis sama) jadi 1 baris
+var TG_BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+function tgBlnIdx(m){ var a=String(m||'').trim().split(/\s+/), b=TG_BLN.indexOf(a[0]), y=parseInt(a[1]); return (b<0||!y)?-1:y*12+b; }
+function tgBlnLbl(k){ return TG_BLN[k%12]+' '+Math.floor(k/12); }
+function tgGabungSPP(items){
+  var out=[], cur=null;
+  (items||[]).forEach(function(it){
+    var mt=it&&it.jenis==='SPP'&&String(it.keterangan||'').match(/^SPP (\S+ \d{4}) \((belum bayar|TA lalu, belum bayar)\)$/);
+    var k=mt?tgBlnIdx(mt[1]):-1;
+    if(k<0){ cur=null; out.push(it); return; }
+    var lalu=mt[2]!=='belum bayar', b=Number(it.biaya)||0;
+    if(cur&&cur._lalu===lalu&&cur._b===b&&k===cur._k1+1){ cur._k1=k; cur._n++; cur.jumlah+=Number(it.jumlah)||0; }
+    else { cur={jenis:'SPP',status:it.status,biaya:b,jumlah:Number(it.jumlah)||0,_b:b,_k0:k,_k1:k,_n:1,_lalu:lalu}; out.push(cur); }
+  });
+  out.forEach(function(x){ if(!x||!x._n) return;
+    var a=tgBlnLbl(x._k0), z=tgBlnLbl(x._k1), ya=Math.floor(x._k0/12), yz=Math.floor(x._k1/12);
+    var rg=x._n===1?a:(ya===yz?TG_BLN[x._k0%12]+' – '+z:a+' – '+z);
+    x.keterangan='SPP '+rg+' ('+x._n+' bln'+(x._lalu?', TA lalu':'')+')';
+    x.waktu=x._n===1?a:a+' – '+z; x.kali=x._n;
+    delete x._b; delete x._k0; delete x._k1; delete x._n; delete x._lalu; });
+  return out;
+}
+function tgTglPanjang(t){ if(!t) return ''; var d=new Date(t); return isNaN(d)?String(t):d.getDate()+' '+TG_BLN[d.getMonth()]+' '+d.getFullYear(); }
+// v3.61.0: riwayat SPP per bulan (TA ini s/d bulan ini; + TA lalu bila dicentang)
+function tgRiwayatSPP(nama){
+  try{
+    if(!(document.getElementById('tg-riw')||{}).checked) return null;
+    if(!(document.getElementById('tg-spp')||{}).checked) return null;
+    var fn=window.rincianData||rincianData; var D=fn(nama); if(!D||!D.bulan) return null;
+    var taY=parseInt(getTAAktif().split('/')[0]), now=new Date(), nowK=now.getFullYear()*12+now.getMonth();
+    var k0=(document.getElementById('tg-lalu')||{}).checked?(taY-1)*12+6:taY*12+6;
+    var R=D.bulan.filter(function(b){ var k=tgBlnIdx(b.m); return k>=k0&&k<=nowK&&b.taSt!=='skip'; }).map(function(b){
+      var tg=Number(b.tagihan)||0, db=Number(b.dibayar)||0, kr=Math.max(0,Number(b.kurang)||0);
+      var tgl=[]; (b.src||[]).forEach(function(r){ var t=tgTglPanjang(r&&r.tanggal); if(t&&tgl.indexOf(t)<0) tgl.push(t); });
+      var st=b.taSt==='paid'?'lunas':(b.belum||db<=0)?'belum':kr>0?'kurang':'lunas';
+      return {m:b.m,tagihan:tg,dibayar:b.taSt==='paid'?tg:db,tgl:b.taSt==='paid'?'(di luar aplikasi)':tgl.join(', '),st:st,kurang:kr};
+    });
+    return R.length?{ta:((document.getElementById('tg-lalu')||{}).checked?(taY-1)+'/'+taY+' – ':'')+getTAAktif(),rows:R}:null;
+  }catch(e){ return null; }
+}
+function tgRiwStatus(x){ return x.st==='lunas'?'Lunas':x.st==='belum'?'Belum bayar':'Kurang Rp '+Number(x.kurang).toLocaleString('id-ID'); }
+function tgRiwHtml(riw){
+  if(!riw||!riw.rows.length) return '';
+  var rp=function(n){ return Number(n||0).toLocaleString('id-ID'); };
+  return '<div style="margin:8px 14px 0;border:1px solid var(--border);border-radius:8px;padding:6px 8px;background:#f8fafc">'+
+    '<div style="font-size:10.5px;font-weight:700;color:#3b4a6b;margin-bottom:3px">Riwayat SPP TA '+riw.ta+' (yang sudah dibayar)</div>'+
+    '<table style="width:100%;border-collapse:collapse;font-size:10.5px"><tr style="border-bottom:1px solid #9aa3b5;color:#445"><th style="text-align:left;padding:2px 4px">Bulan</th><th style="text-align:right;padding:2px 4px">Tagihan</th><th style="text-align:right;padding:2px 4px">Dibayar</th><th style="text-align:left;padding:2px 10px">Tanggal bayar</th><th style="text-align:right;padding:2px 4px">Status</th></tr>'+
+    riw.rows.map(function(x){ var red=x.st!=='lunas';
+      return '<tr style="'+(red?'color:#b33a3a':'')+'"><td style="padding:1px 4px">'+x.m+'</td><td style="text-align:right;padding:1px 4px">'+rp(x.tagihan)+'</td><td style="text-align:right;padding:1px 4px">'+(x.st==='belum'?'—':rp(x.dibayar))+'</td><td style="padding:1px 10px"><b>'+(x.tgl||'—')+'</b></td><td style="text-align:right;padding:1px 4px;'+(x.st==='lunas'?'color:#1d7a4c':'font-weight:700')+'">'+tgRiwStatus(x)+'</td></tr>'; }).join('')+
+    '</table></div>';
+}
 function generateTagihan(){
   const mode = document.getElementById('tg-mode')?.value;
   const preview = document.getElementById('tg-preview');
 
   if(mode==='satu'){
     if(!tgSelectedSiswa){ alert('Pilih siswa dulu!'); return; }
-    const items = tgSaringKelas(getTunggakanSiswa(tgSelectedSiswa.nama, tgSelectedSiswa.kelas));
+    const items = tgGabungSPP(tgSaringKelas(getTunggakanSiswa(tgSelectedSiswa.nama, tgSelectedSiswa.kelas)));
     if(!items.length){ preview.innerHTML='<div style="color:var(--green);padding:16px">✅ '+tgSelectedSiswa.nama+' tidak memiliki tunggakan.</div>'; return; }
-    renderTagihanPreview([{siswa:tgSelectedSiswa, items}]);
+    renderTagihanPreview([{siswa:tgSelectedSiswa, items, riw:tgRiwayatSPP(tgSelectedSiswa.nama)}]);
   } else {
     // Semua siswa yang punya tunggakan
     const filterKelas = document.getElementById('tg-kelas')?.value||'';
@@ -525,8 +576,8 @@ function generateTagihan(){
     semua = semua.filter(s=>!(typeof isCalonSiswa==='function'&&isCalonSiswa(s)));
     const hasil = [];
     semua.forEach(s=>{
-      const items = tgSaringKelas(getTunggakanSiswa(s.nama, s.kelas));
-      if(items.length) hasil.push({siswa:s, items});
+      const items = tgGabungSPP(tgSaringKelas(getTunggakanSiswa(s.nama, s.kelas)));
+      if(items.length) hasil.push({siswa:s, items, riw:tgRiwayatSPP(s.nama)});
     });
     const calonNote = calonList.length?'<div class="calon-info" style="margin:0 0 10px;border-radius:10px">🎓 '+calonList.length+' calon siswa TA '+calonList[0].calonTA+' tidak dimasukkan ('+calonList.slice(0,4).map(s=>s.nama).join(', ')+(calonList.length>4?', …':'')+') — belum ditagih SPP sampai Juli '+parseInt(calonList[0].calonTA)+'.</div>':'';
     if(!hasil.length){ preview.innerHTML=calonNote+'<div style="color:var(--green);padding:16px">✅ Tidak ada siswa yang memiliki tunggakan.</div>'; return; }
@@ -544,14 +595,14 @@ function renderTagihanPreview(data){
     <button class="btn btn-green" onclick="downloadTagihanExcel('print')" style="font-size:12px" title="Semua siswa di 1 sheet, maks 3 tagihan per kertas A4">🖨️ Excel 1 Sheet (3 per A4)</button>
   </div>`;
 
-  data.forEach(({siswa, items})=>{
+  data.forEach(({siswa, items, riw})=>{
     const total = items.reduce((a,it)=>a+it.jumlah,0);
     html2 += `<div style="border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow:hidden">
       <div style="background:var(--blue);color:#fff;padding:8px 14px;font-size:13px;font-weight:700">
         ${siswa.nama} — ${siswa.kelas}
       </div>
       <table class="siswa-table" style="margin:0">
-        <thead><tr><th>No</th><th>Jenis Tagihan</th><th>Keterangan</th><th>Biaya</th><th>Waktu</th><th>Jumlah</th></tr></thead>
+        <thead><tr><th>No</th><th>Jenis Tagihan</th><th>Keterangan</th><th>Biaya × bulan</th><th>Waktu</th><th>Jumlah</th></tr></thead>
         <tbody>
           ${items.map((it,i)=>{
             const statusColor = it.status==='unpaid'?'#dc2626':it.status==='partial'?'#c2410c':'#92400e';
@@ -559,7 +610,7 @@ function renderTagihanPreview(data){
               <td>${i+1}</td>
               <td>${it.jenis}</td>
               <td>${it.keterangan}</td>
-              <td>Rp ${(it.biaya||0).toLocaleString('id-ID')}</td>
+              <td>Rp ${(it.biaya||0).toLocaleString('id-ID')}${it.kali?' × '+it.kali:''}</td>
               <td>${it.waktu}</td>
               <td style="color:${statusColor};font-weight:700">Rp ${it.jumlah.toLocaleString('id-ID')}</td>
             </tr>`;
@@ -570,6 +621,7 @@ function renderTagihanPreview(data){
           </tr>
         </tbody>
       </table>
+      ${tgRiwHtml(riw)}
       <div style="padding:8px 14px;font-size:11px;color:var(--text2)">
         Catatan: Jika merasa sudah membayar mohon sertakan bukti transaksi atau kuitansi. &nbsp;|&nbsp; Batam, ${today}
       </div>
@@ -607,10 +659,10 @@ var TG_XL={
   blue:'FF1E3A8A', light:'FFEFF6FF', grey:'FF6B7280', red:'FFB91C1C'
 };
 // Tinggi 1 blok tagihan (pt) — harus sama dengan tinggi baris di tgXlBlock
-function tgXlBlockHeight(nItems, withCut){ return 18+16+15+16+nItems*15+16+14*5+(withCut?14:0); }
+function tgXlBlockHeight(nItems, withCut, nRiw){ return 18+16+15+16+nItems*15+16+14*5+(withCut?14:0)+(nRiw?6+12+12+nRiw*12:0); }
 
 // Tulis 1 blok tagihan mulai baris r, kembalikan baris berikutnya yang kosong
-function tgXlBlock(ws, r, siswa, items, today, withCut){
+function tgXlBlock(ws, r, siswa, items, today, withCut, riw){
   var thin={style:'thin',color:{argb:'FF9CA3AF'}};
   var box={top:thin,left:thin,bottom:thin,right:thin};
   function m(row,c1,c2){ if(c1!==c2) ws.mergeCells(row,c1,row,c2); }
@@ -631,7 +683,7 @@ function tgXlBlock(ws, r, siswa, items, today, withCut){
   put(r,5,': '+siswa.kelas,val); h(r,15); r++;
 
   // Header tabel
-  ['No','Jenis Tagihan','Keterangan','Biaya','Jumlah'].forEach(function(t,i){
+  ['No','Jenis Tagihan','Keterangan','Biaya × bulan','Jumlah'].forEach(function(t,i){
     put(r,i+1,t,{font:{bold:true,size:10,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.blue}},alignment:{horizontal:'center',vertical:'middle'},border:box});
   }); h(r,16); r++;
 
@@ -643,7 +695,7 @@ function tgXlBlock(ws, r, siswa, items, today, withCut){
     put(r,1,i+1,Object.assign({},cell,{alignment:{horizontal:'center',vertical:'middle'}}));
     put(r,2,it.jenis||'',cell);
     put(r,3,it.keterangan||'',cell);
-    put(r,4,Number(it.biaya)||0,num);
+    if(it.kali) put(r,4,'Rp '+(Number(it.biaya)||0).toLocaleString('id-ID')+' × '+it.kali,Object.assign({},cell,{alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}})); else put(r,4,Number(it.biaya)||0,num);
     put(r,5,Number(it.jumlah)||0,num);
     total+=Number(it.jumlah)||0;
     h(r,15); r++;
@@ -654,6 +706,22 @@ function tgXlBlock(ws, r, siswa, items, today, withCut){
   for(var c2=2;c2<=4;c2++) ws.getCell(r,c2).border=box;
   put(r,5,total,{font:{bold:true,size:10,color:{argb:TG_XL.red}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.light}},numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'},border:box});
   h(r,16); r++;
+
+  // v3.61.0: riwayat SPP kecil (Bulan A-B | Tanggal bayar C | Dibayar D | Status E)
+  if(riw&&riw.rows&&riw.rows.length){
+    h(r,6); r++;
+    var sm={font:{size:8},alignment:{vertical:'middle',shrinkToFit:true}};
+    var ln={bottom:{style:'thin',color:{argb:'FF9CA3AF'}}};
+    m(r,1,5); put(r,1,'Riwayat SPP TA '+riw.ta+' (yang sudah dibayar)',{font:{size:8,bold:true,color:{argb:TG_XL.blue}},alignment:{vertical:'middle'}}); h(r,12); r++;
+    [['Bulan',1,2,'left'],['Tanggal bayar',3,3,'left'],['Dibayar',4,4,'right'],['Status',5,5,'right']].forEach(function(x){ m(r,x[1],x[2]); put(r,x[1],x[0],{font:{size:8,bold:true,color:{argb:TG_XL.grey}},alignment:{horizontal:x[3],vertical:'middle'},border:ln}); if(x[2]>x[1]) ws.getCell(r,x[2]).border=ln; });
+    h(r,12); r++;
+    riw.rows.forEach(function(x){ var red=x.st!=='lunas', col={argb:red?TG_XL.red:'FF1F2937'};
+      m(r,1,2); put(r,1,x.m,{font:{size:8,color:col},alignment:{vertical:'middle'}});
+      put(r,3,x.tgl||'—',{font:{size:8,bold:!!x.tgl,color:col},alignment:{vertical:'middle',shrinkToFit:true}});
+      if(x.st==='belum') put(r,4,'—',{font:{size:8,color:col},alignment:{horizontal:'right',vertical:'middle'}}); else put(r,4,Number(x.dibayar)||0,{font:{size:8,color:col},numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'}});
+      put(r,5,tgRiwStatus(x),{font:{size:8,bold:red,color:{argb:red?TG_XL.red:'FF15803D'}},alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}});
+      h(r,12); r++; });
+  }
 
   // Catatan (kiri) + TTD (kanan) — 5 baris
   var s0=r;
@@ -698,23 +766,23 @@ function tgBuildWorkbook(ExcelJS, data, today, mode){
     var ws=wb.addWorksheet('Tagihan');
     var r=1, used=0, perPage=0;
     data.forEach(function(d, idx){
-      var hNoCut=tgXlBlockHeight(d.items.length,false);
+      var nR=function(x){ return x&&x.riw&&x.riw.rows?x.riw.rows.length:0; }; var hNoCut=tgXlBlockHeight(d.items.length,false,nR(d));
       // Pindah halaman bila sudah 3 siswa atau sisa tinggi tidak cukup
       if(perPage>0 && (perPage>=3 || used+hNoCut>TG_XL.pageCap)){
         ws.getRow(r-1).addPageBreak();
         used=0; perPage=0;
       }
       var next=data[idx+1];
-      var cut = !!next && perPage<2 && (used+tgXlBlockHeight(d.items.length,true)+tgXlBlockHeight(next.items.length,false))<=TG_XL.pageCap;
-      r=tgXlBlock(ws, r, d.siswa, d.items, today, cut);
-      used+=tgXlBlockHeight(d.items.length,cut); perPage++;
+      var cut = !!next && perPage<2 && (used+tgXlBlockHeight(d.items.length,true,nR(d))+tgXlBlockHeight(next.items.length,false,nR(next)))<=TG_XL.pageCap;
+      r=tgXlBlock(ws, r, d.siswa, d.items, today, cut, d.riw);
+      used+=tgXlBlockHeight(d.items.length,cut,nR(d)); perPage++;
     });
     tgXlSetup(ws, r-1);
   } else {
     var names={};
     data.forEach(function(d){
       var ws2=wb.addWorksheet(tgXlSheetName(d.siswa.nama,d.siswa.kelas,names));
-      var end=tgXlBlock(ws2, 1, d.siswa, d.items, today, false);
+      var end=tgXlBlock(ws2, 1, d.siswa, d.items, today, false, d.riw);
       tgXlSetup(ws2, end-1);
     });
   }
@@ -2130,6 +2198,8 @@ function doConfirmLoadCloud(){ if(typeof confirmLoadCloud==='function') confirmL
         </div>
         <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin-top:6px" title="TA lalu + utang lama (dari buku). Tidak dicentang = hanya kelas sekarang (Juli TA ini – sekarang)">
           <input type="checkbox" id="tg-lalu"> Ikut tunggakan kelas sebelumnya <span style="color:var(--text2)">(TA lalu + 📒 utang lama)</span></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin-top:4px" title="Kotak kecil riwayat SPP per bulan (Lunas / Belum bayar / Kurang) di bawah tiap tagihan">
+          <input type="checkbox" id="tg-riw" checked> Tampilkan riwayat sudah bayar <span style="color:var(--text2)">(SPP)</span></label>
       </div>
       <button class="btn btn-primary" onclick="generateTagihan()">📊 Generate</button>
     </div>
@@ -14312,12 +14382,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.60.3';
+window.APP_VERSION='3.61.0';
 window.APP_BUILD='2026-12-17';
-window.APP_NOTES='Baru: Tagihan default hanya kelas sekarang; centang Ikut tunggakan kelas sebelumnya untuk TA lalu + utang lama.';
-window.APP_WN={"v": "3.60.3", "new": ["Tagihan now shows only the current class by default (July of this school year until now). New checkbox \u201cIkut tunggakan kelas sebelumnya\u201d adds last year\u2019s arrears and \ud83d\udcd2 utang lama when needed. Applies to the preview and both Excel buttons; Tunggakan and Rekord still show everything."], "fixed": []};
+window.APP_NOTES='Baru: Tagihan menggabung bulan SPP berurutan (SPP x bulan) dan menampilkan riwayat SPP per bulan (tanggal bayar, status) siap print.';
+window.APP_WN={"v": "3.61.0", "new": ["Tagihan: consecutive unpaid SPP months with the same fee are merged into one row, e.g. \u201cSPP September \u2013 Desember 2026 (4 bln) \u00b7 Rp 195.000 \u00d7 4 = Rp 780.000\u201d. A different fee or a partly paid month stays on its own row.", "Tagihan: small \u201cRiwayat SPP\u201d box under each bill \u2014 every month from July (this school year) until now with fee, amount paid, full payment date and status (Lunas / Belum bayar / Kurang Rp \u2026). In the preview and both Excel files; can be switched off with \u201cTampilkan riwayat sudah bayar\u201d."], "fixed": []};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.61.0','2026-12-17','Tagihan: bulan SPP berurutan digabung (SPP × bulan); kotak Riwayat SPP per bulan (tanggal bayar lengkap, status) di preview & kedua Excel, bisa dimatikan'],
   ['3.60.3','2026-12-17','Tagihan: default hanya kelas sekarang; centang Ikut tunggakan kelas sebelumnya (TA lalu + utang lama)'],
   ['3.60.2','2026-12-17','Perbaikan: unduh Tagihan Excel diblokir Chrome → file disiapkan dulu, lalu tombol ⬇ Unduh (1 klik langsung)'],
   ['3.60.1','2026-12-17','Perbaikan: label SPP lintas tahun (November 2026 - Januari 2027) terbaca semua bulannya di Tagihan, Tunggakan, Rekord, rincian, cek lunas/dobel; kuitansi lama tidak diubah'],
