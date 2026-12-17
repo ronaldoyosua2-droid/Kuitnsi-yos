@@ -499,13 +499,18 @@ function getTunggakanSiswa(nama, kelas){
   return items;
 }
 
+// v3.60.3: default hanya kelas sekarang — buang tunggakan TA lalu & utang lama kecuali dicentang
+function tgSaringKelas(items){
+  if((document.getElementById('tg-lalu')||{}).checked) return items||[];
+  return (items||[]).filter(function(it){ var k=String(it&&it.keterangan||''); return !/\(TA lalu/.test(k) && !/^Utang lama:/.test(k); });
+}
 function generateTagihan(){
   const mode = document.getElementById('tg-mode')?.value;
   const preview = document.getElementById('tg-preview');
 
   if(mode==='satu'){
     if(!tgSelectedSiswa){ alert('Pilih siswa dulu!'); return; }
-    const items = getTunggakanSiswa(tgSelectedSiswa.nama, tgSelectedSiswa.kelas);
+    const items = tgSaringKelas(getTunggakanSiswa(tgSelectedSiswa.nama, tgSelectedSiswa.kelas));
     if(!items.length){ preview.innerHTML='<div style="color:var(--green);padding:16px">✅ '+tgSelectedSiswa.nama+' tidak memiliki tunggakan.</div>'; return; }
     renderTagihanPreview([{siswa:tgSelectedSiswa, items}]);
   } else {
@@ -520,7 +525,7 @@ function generateTagihan(){
     semua = semua.filter(s=>!(typeof isCalonSiswa==='function'&&isCalonSiswa(s)));
     const hasil = [];
     semua.forEach(s=>{
-      const items = getTunggakanSiswa(s.nama, s.kelas);
+      const items = tgSaringKelas(getTunggakanSiswa(s.nama, s.kelas));
       if(items.length) hasil.push({siswa:s, items});
     });
     const calonNote = calonList.length?'<div class="calon-info" style="margin:0 0 10px;border-radius:10px">🎓 '+calonList.length+' calon siswa TA '+calonList[0].calonTA+' tidak dimasukkan ('+calonList.slice(0,4).map(s=>s.nama).join(', ')+(calonList.length>4?', …':'')+') — belum ditagih SPP sampai Juli '+parseInt(calonList[0].calonTA)+'.</div>':'';
@@ -2123,6 +2128,8 @@ function doConfirmLoadCloud(){ if(typeof confirmLoadCloud==='function') confirmL
           <label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer">
             <input type="checkbox" id="tg-lain"> Lainnya</label>
         </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin-top:6px" title="TA lalu + utang lama (dari buku). Tidak dicentang = hanya kelas sekarang (Juli TA ini – sekarang)">
+          <input type="checkbox" id="tg-lalu"> Ikut tunggakan kelas sebelumnya <span style="color:var(--text2)">(TA lalu + 📒 utang lama)</span></label>
       </div>
       <button class="btn btn-primary" onclick="generateTagihan()">📊 Generate</button>
     </div>
@@ -14305,12 +14312,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.60.2';
+window.APP_VERSION='3.60.3';
 window.APP_BUILD='2026-12-17';
-window.APP_NOTES='Perbaikan: unduh Tagihan Excel tidak lagi diblokir browser (tombol Unduh muncul setelah file siap).';
-window.APP_WN={"v": "3.60.2", "new": [], "fixed": ["Downloading Tagihan Excel could be blocked by Chrome (\u201cNeeds permission to download\u201d) because the file started downloading a few seconds after the click. Now the file is prepared first, then a \u201c\u2b07 Unduh Tagihan \u2026\u201d button appears; one click downloads it instantly. Applies to both Tagihan Excel buttons."]};
+window.APP_NOTES='Baru: Tagihan default hanya kelas sekarang; centang Ikut tunggakan kelas sebelumnya untuk TA lalu + utang lama.';
+window.APP_WN={"v": "3.60.3", "new": ["Tagihan now shows only the current class by default (July of this school year until now). New checkbox \u201cIkut tunggakan kelas sebelumnya\u201d adds last year\u2019s arrears and \ud83d\udcd2 utang lama when needed. Applies to the preview and both Excel buttons; Tunggakan and Rekord still show everything."], "fixed": []};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.60.3','2026-12-17','Tagihan: default hanya kelas sekarang; centang Ikut tunggakan kelas sebelumnya (TA lalu + utang lama)'],
   ['3.60.2','2026-12-17','Perbaikan: unduh Tagihan Excel diblokir Chrome → file disiapkan dulu, lalu tombol ⬇ Unduh (1 klik langsung)'],
   ['3.60.1','2026-12-17','Perbaikan: label SPP lintas tahun (November 2026 - Januari 2027) terbaca semua bulannya di Tagihan, Tunggakan, Rekord, rincian, cek lunas/dobel; kuitansi lama tidak diubah'],
   ['3.60.0','2026-12-17','📎 Bukti TF di form Kwitansi (opsional, otomatis ke Drive bila Transfer) & di detail kuitansi; baca AI satu per satu + jeda otomatis 60 dtk saat kuota penuh (maks 3×); kuitansi walau ada tunggakan dicatat di Log Aktivitas & Log Bug'],
