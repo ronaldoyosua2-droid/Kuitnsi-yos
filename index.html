@@ -653,13 +653,15 @@ function tgLoadExcelJS(){
 }
 
 var TG_XL={
-  cols:[5,15,40,17,17],            // lebar A-E (muat A4 portrait tanpa diperkecil)
+  // v3.61.1: 9 kolom (A-I) agar riwayat SPP bisa 2 kolom; total lebar sama (muat A4 portrait)
+  cols:[9.5,13,9.5,12,2,10,13,9.5,15.5],
   pageCap:770,                        // tinggi area cetak A4 (pt) dengan margin 0.3"
   rp:'"Rp "#,##0',
   blue:'FF1E3A8A', light:'FFEFF6FF', grey:'FF6B7280', red:'FFB91C1C'
 };
+function tgRiwHalf(n){ return n?Math.max(6,Math.ceil(n/2)):0; }
 // Tinggi 1 blok tagihan (pt) — harus sama dengan tinggi baris di tgXlBlock
-function tgXlBlockHeight(nItems, withCut, nRiw){ return 18+16+15+16+nItems*15+16+14*5+(withCut?14:0)+(nRiw?6+12+12+nRiw*12:0); }
+function tgXlBlockHeight(nItems, withCut, nRiw){ return 16+13+13+14+nItems*14+14+(nRiw?3+10+10+tgRiwHalf(nRiw)*10:0)+44+(withCut?10:0); }
 
 // Tulis 1 blok tagihan mulai baris r, kembalikan baris berikutnya yang kosong
 function tgXlBlock(ws, r, siswa, items, today, withCut, riw){
@@ -668,77 +670,83 @@ function tgXlBlock(ws, r, siswa, items, today, withCut, riw){
   function m(row,c1,c2){ if(c1!==c2) ws.mergeCells(row,c1,row,c2); }
   function put(row,col,val,style){ var c=ws.getCell(row,col); c.value=val; if(style){ for(var k in style) c[k]=style[k]; } return c; }
   function h(row,pt){ ws.getRow(row).height=pt; }
+  function bx(row,c1,c2){ for(var c=c1;c<=c2;c++) ws.getCell(row,c).border=box; }
 
   // Kop
-  m(r,1,5); put(r,1,'SEKOLAH SWASTA YOS ANUGERAH',{font:{bold:true,size:13,color:{argb:TG_XL.blue}},alignment:{horizontal:'center',vertical:'middle'}}); h(r,18); r++;
-  m(r,1,5); put(r,1,'TAGIHAN PEMBAYARAN',{font:{bold:true,size:11},alignment:{horizontal:'center',vertical:'middle'},border:{bottom:{style:'double',color:{argb:TG_XL.blue}}}});
-  for(var c=2;c<=5;c++) ws.getCell(r,c).border={bottom:{style:'double',color:{argb:TG_XL.blue}}};
-  h(r,16); r++;
+  m(r,1,9); put(r,1,'SEKOLAH SWASTA YOS ANUGERAH',{font:{bold:true,size:12,color:{argb:TG_XL.blue}},alignment:{horizontal:'center',vertical:'middle'}}); h(r,16); r++;
+  m(r,1,9); put(r,1,'TAGIHAN PEMBAYARAN',{font:{bold:true,size:10},alignment:{horizontal:'center',vertical:'middle'},border:{bottom:{style:'double',color:{argb:TG_XL.blue}}}});
+  for(var c=2;c<=9;c++) ws.getCell(r,c).border={bottom:{style:'double',color:{argb:TG_XL.blue}}};
+  h(r,13); r++;
 
   // Identitas
-  var lbl={font:{size:10,color:{argb:TG_XL.grey}},alignment:{vertical:'middle'}};
-  var val={font:{size:10,bold:true},alignment:{vertical:'middle'}};
-  m(r,1,2); put(r,1,'Nama Siswa',lbl); put(r,3,': '+siswa.nama,val);
-  put(r,4,'Kelas',Object.assign({},lbl,{alignment:{horizontal:'right',vertical:'middle'}}));
-  put(r,5,': '+siswa.kelas,val); h(r,15); r++;
+  var lbl={font:{size:9,color:{argb:TG_XL.grey}},alignment:{vertical:'middle'}};
+  var val={font:{size:9,bold:true},alignment:{vertical:'middle'}};
+  put(r,1,'Nama Siswa',lbl); m(r,2,6); put(r,2,': '+siswa.nama,val);
+  m(r,7,8); put(r,7,'Kelas',Object.assign({},lbl,{alignment:{horizontal:'right',vertical:'middle'}}));
+  put(r,9,': '+siswa.kelas,val); h(r,13); r++;
 
-  // Header tabel
-  ['No','Jenis Tagihan','Keterangan','Biaya × bulan','Jumlah'].forEach(function(t,i){
-    put(r,i+1,t,{font:{bold:true,size:10,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.blue}},alignment:{horizontal:'center',vertical:'middle'},border:box});
-  }); h(r,16); r++;
+  // Header tabel: No A | Jenis B | Keterangan C-F | Biaya × bulan G-H | Jumlah I
+  var hd={font:{bold:true,size:9,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.blue}},alignment:{horizontal:'center',vertical:'middle'},border:box};
+  [['No',1,1],['Jenis Tagihan',2,2],['Keterangan',3,6],['Biaya × bulan',7,8],['Jumlah',9,9]].forEach(function(x){ m(r,x[1],x[2]); put(r,x[1],x[0],hd); bx(r,x[1],x[2]); });
+  h(r,14); r++;
 
   // Isi
   var total=0;
   items.forEach(function(it,i){
-    var cell={font:{size:10},alignment:{vertical:'middle',shrinkToFit:true},border:box};
+    var cell={font:{size:9},alignment:{vertical:'middle',shrinkToFit:true},border:box};
     var num=Object.assign({},cell,{numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'}});
     put(r,1,i+1,Object.assign({},cell,{alignment:{horizontal:'center',vertical:'middle'}}));
     put(r,2,it.jenis||'',cell);
-    put(r,3,it.keterangan||'',cell);
-    if(it.kali) put(r,4,'Rp '+(Number(it.biaya)||0).toLocaleString('id-ID')+' × '+it.kali,Object.assign({},cell,{alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}})); else put(r,4,Number(it.biaya)||0,num);
-    put(r,5,Number(it.jumlah)||0,num);
+    m(r,3,6); put(r,3,it.keterangan||'',cell); bx(r,3,6);
+    m(r,7,8);
+    if(it.kali) put(r,7,'Rp '+(Number(it.biaya)||0).toLocaleString('id-ID')+' × '+it.kali,Object.assign({},cell,{alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}})); else put(r,7,Number(it.biaya)||0,num);
+    bx(r,7,8);
+    put(r,9,Number(it.jumlah)||0,num);
     total+=Number(it.jumlah)||0;
-    h(r,15); r++;
+    h(r,14); r++;
   });
 
   // Total
-  m(r,1,4); put(r,1,'TOTAL TAGIHAN',{font:{bold:true,size:10},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.light}},alignment:{horizontal:'right',vertical:'middle'},border:box});
-  for(var c2=2;c2<=4;c2++) ws.getCell(r,c2).border=box;
-  put(r,5,total,{font:{bold:true,size:10,color:{argb:TG_XL.red}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.light}},numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'},border:box});
-  h(r,16); r++;
+  m(r,1,8); put(r,1,'TOTAL TAGIHAN',{font:{bold:true,size:9},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.light}},alignment:{horizontal:'right',vertical:'middle'},border:box});
+  bx(r,2,8);
+  put(r,9,total,{font:{bold:true,size:9,color:{argb:TG_XL.red}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:TG_XL.light}},numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'},border:box});
+  h(r,14); r++;
 
-  // v3.61.0: riwayat SPP kecil (Bulan A-B | Tanggal bayar C | Dibayar D | Status E)
+  // v3.61.1: riwayat SPP 2 kolom (kiri A-D, kanan F-I): Bulan | Tgl bayar | Dibayar | Status
   if(riw&&riw.rows&&riw.rows.length){
-    h(r,6); r++;
-    var sm={font:{size:8},alignment:{vertical:'middle',shrinkToFit:true}};
+    var R=riw.rows, half=tgRiwHalf(R.length);
+    h(r,3); r++;
+    m(r,1,9); put(r,1,'Riwayat SPP TA '+riw.ta,{font:{size:7.5,bold:true,color:{argb:TG_XL.blue}},alignment:{vertical:'middle'}}); h(r,10); r++;
     var ln={bottom:{style:'thin',color:{argb:'FF9CA3AF'}}};
-    m(r,1,5); put(r,1,'Riwayat SPP TA '+riw.ta+' (yang sudah dibayar)',{font:{size:8,bold:true,color:{argb:TG_XL.blue}},alignment:{vertical:'middle'}}); h(r,12); r++;
-    [['Bulan',1,2,'left'],['Tanggal bayar',3,3,'left'],['Dibayar',4,4,'right'],['Status',5,5,'right']].forEach(function(x){ m(r,x[1],x[2]); put(r,x[1],x[0],{font:{size:8,bold:true,color:{argb:TG_XL.grey}},alignment:{horizontal:x[3],vertical:'middle'},border:ln}); if(x[2]>x[1]) ws.getCell(r,x[2]).border=ln; });
-    h(r,12); r++;
-    riw.rows.forEach(function(x){ var red=x.st!=='lunas', col={argb:red?TG_XL.red:'FF1F2937'};
-      m(r,1,2); put(r,1,x.m,{font:{size:8,color:col},alignment:{vertical:'middle'}});
-      put(r,3,x.tgl||'—',{font:{size:8,bold:!!x.tgl,color:col},alignment:{vertical:'middle',shrinkToFit:true}});
-      if(x.st==='belum') put(r,4,'—',{font:{size:8,color:col},alignment:{horizontal:'right',vertical:'middle'}}); else put(r,4,Number(x.dibayar)||0,{font:{size:8,color:col},numFmt:TG_XL.rp,alignment:{horizontal:'right',vertical:'middle'}});
-      put(r,5,tgRiwStatus(x),{font:{size:8,bold:red,color:{argb:red?TG_XL.red:'FF15803D'}},alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}});
-      h(r,12); r++; });
+    [0,5].forEach(function(o){ if(o&&R.length<=half) return;
+      [['Bulan','left'],['Tgl bayar','left'],['Dibayar','right'],['Status','right']].forEach(function(x,i){ put(r,o+1+i,x[0],{font:{size:7,bold:true,color:{argb:TG_XL.grey}},alignment:{horizontal:x[1],vertical:'middle'},border:ln}); }); });
+    h(r,10); r++;
+    for(var i=0;i<half;i++){
+      [[R[i],0],[R[i+half],5]].forEach(function(p){ var x=p[0], o=p[1]; if(!x) return;
+        var red=x.st!=='lunas', col={argb:red?TG_XL.red:'FF1F2937'};
+        put(r,o+1,x.m,{font:{size:7,color:col},alignment:{vertical:'middle',shrinkToFit:true}});
+        put(r,o+2,x.tgl||'—',{font:{size:7,bold:!!x.tgl,color:col},alignment:{vertical:'middle',shrinkToFit:true}});
+        if(x.st==='belum') put(r,o+3,'—',{font:{size:7,color:col},alignment:{horizontal:'right',vertical:'middle'}}); else put(r,o+3,Number(x.dibayar)||0,{font:{size:7,color:col},numFmt:'#,##0',alignment:{horizontal:'right',vertical:'middle'}});
+        put(r,o+4,tgRiwStatus(x),{font:{size:7,bold:red,color:{argb:red?TG_XL.red:'FF15803D'}},alignment:{horizontal:'right',vertical:'middle',shrinkToFit:true}}); });
+      h(r,10); r++;
+    }
   }
 
-  // Catatan (kiri) + TTD (kanan) — 5 baris
+  // Catatan (kiri A-E) + TTD (kanan F-I) — 4 baris
   var s0=r;
-  ws.mergeCells(s0,1,s0+2,3);
-  put(s0,1,'Catatan: Jika merasa sudah membayar, mohon sertakan bukti transaksi atau kuitansi.',{font:{size:8,italic:true,color:{argb:TG_XL.grey}},alignment:{wrapText:true,vertical:'top'}});
-  var ttd={font:{size:10},alignment:{horizontal:'center',vertical:'middle'}};
-  m(s0,4,5);   put(s0,4,'Batam, '+today,ttd);
-  m(s0+1,4,5); put(s0+1,4,'Hormat kami,',ttd);
-  m(s0+2,4,5); m(s0+3,4,5);                                   // ruang tanda tangan
-  m(s0+4,4,5); put(s0+4,4,'( ______________________ )',ttd);
-  for(var k=0;k<5;k++) h(s0+k,14);
-  r=s0+5;
+  ws.mergeCells(s0,1,s0+2,5);
+  put(s0,1,'Catatan: Jika merasa sudah membayar, mohon sertakan bukti transaksi atau kuitansi.',{font:{size:7.5,italic:true,color:{argb:TG_XL.grey}},alignment:{wrapText:true,vertical:'top'}});
+  var ttd={font:{size:9},alignment:{horizontal:'center',vertical:'middle'}};
+  m(s0,6,9);   put(s0,6,'Batam, '+today+' · Hormat kami,',ttd);
+  m(s0+1,6,9); m(s0+2,6,9);                                   // ruang tanda tangan
+  m(s0+3,6,9); put(s0+3,6,'( ______________________ )',ttd);
+  for(var k=0;k<4;k++) h(s0+k,11);
+  r=s0+4;
 
   // Garis potong antar tagihan
   if(withCut){
-    for(var c3=1;c3<=5;c3++) ws.getCell(r,c3).border={bottom:{style:'dashed',color:{argb:'FFBFBFBF'}}};
-    h(r,14); r++;
+    for(var c3=1;c3<=9;c3++) ws.getCell(r,c3).border={bottom:{style:'dashed',color:{argb:'FFBFBFBF'}}};
+    h(r,10); r++;
   }
   return r;
 }
@@ -747,7 +755,7 @@ function tgXlSetup(ws, lastRow){
   ws.columns=TG_XL.cols.map(function(w){return {width:w};});
   ws.pageSetup={paperSize:9,orientation:'portrait',scale:100,horizontalCentered:true,
     margins:{left:0.3,right:0.3,top:0.3,bottom:0.3,header:0,footer:0},
-    printArea:'A1:E'+Math.max(lastRow,1)};
+    printArea:'A1:I'+Math.max(lastRow,1)};
   ws.views=[{showGridLines:false}];
 }
 
@@ -14382,12 +14390,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.61.0';
+window.APP_VERSION='3.61.1';
 window.APP_BUILD='2026-12-17';
-window.APP_NOTES='Baru: Tagihan menggabung bulan SPP berurutan (SPP x bulan) dan menampilkan riwayat SPP per bulan (tanggal bayar, status) siap print.';
-window.APP_WN={"v": "3.61.0", "new": ["Tagihan: consecutive unpaid SPP months with the same fee are merged into one row, e.g. \u201cSPP September \u2013 Desember 2026 (4 bln) \u00b7 Rp 195.000 \u00d7 4 = Rp 780.000\u201d. A different fee or a partly paid month stays on its own row.", "Tagihan: small \u201cRiwayat SPP\u201d box under each bill \u2014 every month from July (this school year) until now with fee, amount paid, full payment date and status (Lunas / Belum bayar / Kurang Rp \u2026). In the preview and both Excel files; can be switched off with \u201cTampilkan riwayat sudah bayar\u201d."], "fixed": []};
+window.APP_NOTES='Perbaikan: Excel Tagihan 1 Sheet muat 3 tagihan per A4 (riwayat SPP 2 kolom, jarak dirapatkan).';
+window.APP_WN={"v": "3.61.1", "new": [], "fixed": ["Excel Tagihan (1 Sheet) now fits 3 bills on one A4 page again: the \u201cRiwayat SPP\u201d box uses 2 columns (July\u2013December left, January\u2013June right, max 6 rows) with slightly smaller text, and spacing is tighter while keeping room for the signature. Bills with many rows (or with last year included) automatically go 2 per page so nothing is cut. Excel per siswa uses the same layout."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.61.1','2026-12-17','Excel Tagihan 1 Sheet: 3 tagihan per A4 (riwayat SPP 2 kolom Juli–Des | Jan–Jun, jarak dirapatkan); otomatis 2 per A4 bila tagihan panjang'],
   ['3.61.0','2026-12-17','Tagihan: bulan SPP berurutan digabung (SPP × bulan); kotak Riwayat SPP per bulan (tanggal bayar lengkap, status) di preview & kedua Excel, bisa dimatikan'],
   ['3.60.3','2026-12-17','Tagihan: default hanya kelas sekarang; centang Ikut tunggakan kelas sebelumnya (TA lalu + utang lama)'],
   ['3.60.2','2026-12-17','Perbaikan: unduh Tagihan Excel diblokir Chrome → file disiapkan dulu, lalu tombol ⬇ Unduh (1 klik langsung)'],
