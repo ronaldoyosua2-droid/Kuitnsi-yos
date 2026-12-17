@@ -4588,10 +4588,15 @@ function stripLabelExtra(lbl){
   return (lbl||'').replace(/\s*\([^)]*\)/g,'').trim().toLowerCase();
 }
 
+// v3.60.1: label SPP lintas tahun "SPP November 2026 - Januari 2027" → daftar bulan (dulu terbaca November saja)
+function sppLintas(label){ var m=String(label||'').replace(/\s*\([^)]*\)/g,'').match(/SPP\s+(\w+)\s+(\d{4})\s*-\s*(\w+)\s+(\d{4})/i); if(!m) return null;
+  var a=BULAN.indexOf(m[1]), z=BULAN.indexOf(m[3]); if(a<0||z<0) return null; var i=(+m[2])*12+a, j=(+m[4])*12+z, L=[]; if(j<i||j-i>36) return null;
+  for(var k=i;k<=j;k++) L.push(BULAN[k%12]+' '+Math.floor(k/12)); return L; }
 function parseSppMonths(label){
   // Returns Set of "Bulan Tahun" strings covered by this label
   var clean = label.replace(/\s*\([^)]*\)/g,'').trim();
   var months = new Set();
+  var lx0=sppLintas(clean); if(lx0){ lx0.forEach(function(x){ months.add(x); }); return months; }
   var m2 = clean.match(/SPP\s+(\w+)\s*-\s*(\w+)\s+(\d{4})/i);
   var m1 = !m2 && clean.match(/SPP\s+(\w+)\s+(\d{4})/i);
   var m2old = !m2&&!m1&&clean.match(/SPP\s+(\w+)\s*-\s*(\w+)/i);
@@ -5982,8 +5987,8 @@ function _getSppSisaPerBulanImpl(nama, rw){
       var m1=!m2&&rawLabel.match(/SPP\s+(\w+)\s+(\d{4})/);
       var m2old=!m2&&!m1&&rawLabel.match(/SPP\s+(\w+)\s*-\s*(\w+)/);
       var m1old=!m2&&!m1&&!m2old&&rawLabel.match(/SPP\s+(\w+)/);
-      var months=[];
-      if(m2){
+      var months=[]; var lx1=sppLintas(rawLabel);
+      if(lx1){ months=lx1; } else if(m2){
         var dari=BULAN.indexOf(m2[1]),sampai=BULAN.indexOf(m2[2]),thn=m2[3];
         if(dari>=0&&sampai>=0) for(var b=dari;b<=sampai;b++) months.push(BULAN[b]+' '+thn);
       } else if(m1){ months.push(m1[1]+' '+m1[2]); }
@@ -6042,7 +6047,8 @@ function getSppHistory(nama){
       var m1=!m2&&label.match(/SPP\s+(\w+)\s+(\d{4})/);
       var m2old=!m2&&!m1&&label.match(/SPP\s+(\w+)\s*-\s*(\w+)/);
       var m1old=!m2&&!m1&&!m2old&&label.match(/SPP\s+(\w+)/);
-      if(m2){
+      var lx2=sppLintas(label);
+      if(lx2){ lx2.forEach(function(x){ target.add(x); }); } else if(m2){
         var dari=BULAN.indexOf(m2[1]),sampai=BULAN.indexOf(m2[2]),thn=m2[3];
         if(dari>=0&&sampai>=0) for(var b=dari;b<=sampai;b++) target.add(BULAN[b]+' '+thn);
       } else if(m1){
@@ -6069,7 +6075,8 @@ function sppBulanRec(r){ var L=[]; if(!r||r.tipe!=='SPP') return L; var recYear=
     if(item.cicilanResult&&item.cicilanResult.length){ item.cicilanResult.forEach(function(cr){ var mm=String(cr.label||'').trim().split(/\s+/); add(mm[0],mm[1]); }); return; }
     var label=String(item.label||'').replace(/\s*\([^)]*\)/g,'').trim();
     var m2=label.match(/SPP\s+(\w+)\s*-\s*(\w+)\s+(\d{4})/), m1=!m2&&label.match(/SPP\s+(\w+)\s+(\d{4})/), m2o=!m2&&!m1&&label.match(/SPP\s+(\w+)\s*-\s*(\w+)/), m1o=!m2&&!m1&&!m2o&&label.match(/SPP\s+(\w+)/);
-    if(m2){ var d=BULAN.indexOf(m2[1]), z=BULAN.indexOf(m2[2]); if(d>=0&&z>=0) for(var b=d;b<=z;b++) add(b,m2[3]); }
+    var lx3=sppLintas(label);
+    if(lx3){ lx3.forEach(function(x){ var q=x.split(' '); add(q[0],q[1]); }); } else if(m2){ var d=BULAN.indexOf(m2[1]), z=BULAN.indexOf(m2[2]); if(d>=0&&z>=0) for(var b=d;b<=z;b++) add(b,m2[3]); }
     else if(m1) add(m1[1],m1[2]);
     else if(m2o){ var d2=BULAN.indexOf(m2o[1]), z2=BULAN.indexOf(m2o[2]); if(d2>=0&&z2>=0) for(var b2=d2;b2<=z2;b2++) add(b2,recYear); }
     else if(m1o) add(m1o[1],recYear);
@@ -7261,6 +7268,7 @@ function srmTab(t){ rekordTab=t; srmTabUi(); renderSiswaRekordModal(); }
 function rdBulanList(item,recYear){ // bulan dari label (kuitansi tanpa rincian cicilan)
   const lb=String(item.label||'').replace(/\s*\([^)]*\)/g,'').trim(), M=[];
   const m2=lb.match(/SPP\s+(\w+)\s*-\s*(\w+)\s+(\d{4})/), m1=!m2&&lb.match(/SPP\s+(\w+)\s+(\d{4})/), m2o=!m2&&!m1&&lb.match(/SPP\s+(\w+)\s*-\s*(\w+)/), m1o=!m2&&!m1&&!m2o&&lb.match(/SPP\s+(\w+)/);
+  const lx4=sppLintas(lb); if(lx4) return lx4;
   if(m2){ const d=BULAN.indexOf(m2[1]), z=BULAN.indexOf(m2[2]); if(d>=0&&z>=0) for(let b=d;b<=z;b++) M.push(BULAN[b]+' '+m2[3]); }
   else if(m1) M.push(m1[1]+' '+m1[2]);
   else if(m2o){ const d=BULAN.indexOf(m2o[1]), z=BULAN.indexOf(m2o[2]); if(d>=0&&z>=0) for(let b=d;b<=z;b++) M.push(BULAN[b]+' '+recYear); }
@@ -14279,12 +14287,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.60.0';
+window.APP_VERSION='3.60.1';
 window.APP_BUILD='2026-12-16';
-window.APP_NOTES='Bukti TF di form Kwitansi & detail kuitansi, jeda otomatis saat kuota AI penuh, log kuitansi walau ada tunggakan.';
-window.APP_WN={"v": "3.60.0", "new": ["Kwitansi form: ③ 📎 Transfer proof (optional) in the Payment box — camera, gallery, PC file or Ctrl+V. If the receipt is made as Transfer, the photo goes to Drive automatically and is linked to the receipt. Skip it and the receipt is marked 'belum ada bukti' (add it later).", "Receipt detail: transfer receipts without proof get a 📎 Add proof button.", "Receipts made even though earlier SPP months are unpaid are now recorded: Activity log (student, months skipped, receipt no.) and Log Bug (count only)."], "fixed": ["AI quota full (429): cards are no longer all failed at once. Reading goes one at a time; when the quota is full the queue waits 60 seconds and continues by itself (up to 3 tries)."]};
+window.APP_NOTES='Perbaikan: kuitansi SPP lintas tahun (mis. November 2026 - Januari 2027) terbaca semua bulannya.';
+window.APP_WN={"v": "3.60.1", "new": [], "fixed": ["SPP receipts that cross the new year (e.g. 'SPP November 2026 - Januari 2027') were read as November only, so Tagihan showed December/January as unpaid. Now every month in the label counts as paid everywhere (Tagihan, Tunggakan, Rekord, details, paid/duplicate checks, arrears warning). Old receipts are not changed."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.60.1','2026-12-17','Perbaikan: label SPP lintas tahun (November 2026 - Januari 2027) terbaca semua bulannya di Tagihan, Tunggakan, Rekord, rincian, cek lunas/dobel; kuitansi lama tidak diubah'],
   ['3.60.0','2026-12-17','📎 Bukti TF di form Kwitansi (opsional, otomatis ke Drive bila Transfer) & di detail kuitansi; baca AI satu per satu + jeda otomatis 60 dtk saat kuota penuh (maks 3×); kuitansi walau ada tunggakan dicatat di Log Aktivitas & Log Bug'],
   ['3.59.2','2026-12-17','Perbaikan: Ya di PERINGATAN TUNGGAKAN SPP (setelah pilih Kas/Transfer) kini benar-benar membuat kuitansi; popup dari tombol yang sudah hilang → confirm browser'],
   ['3.59.1','2026-12-16','Last Entry Bukti TF: urut tanggal diproses → jam kuitansi dibuat (transfer tgl/jam di kolom bank); kotak 📌 2 baris (terakhir diproses + transfer terbaru)'],
@@ -16600,6 +16609,13 @@ body.hp-lihat #page-kwitansi .btn-primary[onclick*="buatKwitansi"]{opacity:.55}
       return r; }; },4000);
   window._kwTfForm={FT:function(){ return FT; },tambah:tambah,tunda:function(){ return TUNDA; }};
 })();
+</script>
+<script>
+/* v3.60.1: hitung sekali kuitansi SPP lintas tahun (label tanpa rincian cicilan) yang kini terbaca semua bulannya → Log Bug (tanpa nama/nominal) */
+setTimeout(function(){ try{ if(localStorage.getItem('ya_lintas_cek')==='3.60.1') return; var n=0, lb=[];
+  (getRiwayat()||[]).forEach(function(r){ if(r.tipe!=='SPP') return; var it=r.items&&r.items.length?r.items:[{label:r.bayarLabel||''}]; if(it.some(function(x){ return !(x.cicilanResult&&x.cicilanResult.length)&&sppLintas(x.label||''); })) n++; });
+  if(typeof kwBug==='function') kwBug('ui','Kuitansi SPP lintas tahun kini terbaca semua bulannya (v3.60.1)',n+' kuitansi');
+  localStorage.setItem('ya_lintas_cek','3.60.1'); }catch(e){} },6000);
 </script>
 </body>
 </html>
