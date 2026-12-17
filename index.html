@@ -726,12 +726,34 @@ function tgNamaFileTagihan(data, filterKelas){
 }
 
 // Download tagihan rapi. mode: 'sheet' = 1 siswa per sheet, 'print' = 1 sheet siap print (maks 3 per A4)
+// v3.60.2: file disiapkan dulu, lalu tombol Unduh (1 klik langsung) agar tidak diblokir browser
+function tgSiapUnduh(blob, nama){
+  var box=document.getElementById('tg-siap');
+  if(!box){ box=document.createElement('div'); box.id='tg-siap'; var pv=document.getElementById('tg-preview'); if(pv) pv.parentNode.insertBefore(box,pv); else document.body.appendChild(box); }
+  if(window._tgSiapUrl){ try{URL.revokeObjectURL(window._tgSiapUrl);}catch(e){} }
+  clearTimeout(window._tgSiapT);
+  var url=URL.createObjectURL(blob); window._tgSiapUrl=url;
+  var lbl=nama.replace(/_\d{2}-\d{2}-\d{4}\.xlsx$/,'').replace(/\.xlsx$/,'');
+  box.style.cssText='background:rgba(34,160,107,.12);border:1.5px solid #22a06b;border-radius:10px;padding:12px;margin:0 0 12px';
+  box.innerHTML='<div style="font-size:13px">✅ File siap: <b></b></div>'+
+    '<a class="btn btn-green" style="display:block;text-align:center;margin-top:10px;padding:11px;font-size:14px;font-weight:700;text-decoration:none">⬇ </a>'+
+    '<div style="font-size:11px;color:var(--text2);margin-top:8px">1 klik = langsung terunduh. Tombol hilang sendiri setelah diklik / 2 menit.</div>';
+  box.querySelector('b').textContent=nama;
+  var a=box.querySelector('a'); a.href=url; a.download=nama; a.textContent='⬇ Unduh '+lbl;
+  function tutup(){ clearTimeout(window._tgSiapT); setTimeout(function(){ try{URL.revokeObjectURL(url);}catch(e){} if(window._tgSiapUrl===url) window._tgSiapUrl=null; },3000); box.remove(); }
+  a.addEventListener('click',function(){ setTimeout(tutup,300); });
+  window._tgSiapT=setTimeout(tutup,120000);
+  try{ box.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+}
 async function downloadTagihanExcel(mode){
   if(!window._tagihanData){ alert('Generate tagihan dulu!'); return; }
+  var _sb=document.getElementById('tg-siap'); if(_sb){ _sb.style.cssText='font-size:12px;color:#f5b74a;margin:0 0 12px'; _sb.textContent='⏳ Menyiapkan file…'; }
+  else { _sb=document.createElement('div'); _sb.id='tg-siap'; _sb.style.cssText='font-size:12px;color:#f5b74a;margin:0 0 12px'; _sb.textContent='⏳ Menyiapkan file…'; var _pv=document.getElementById('tg-preview'); if(_pv) _pv.parentNode.insertBefore(_sb,_pv); }
   const {data, today, filterKelas} = window._tagihanData;
   let ExcelJS;
   try{ ExcelJS = await tgLoadExcelJS(); }
   catch(e){
+    var _x=document.getElementById('tg-siap'); if(_x) _x.remove();
     if(confirm('Library Excel rapi gagal dimuat (cek internet).\nDownload versi sederhana (tanpa tabel/TTD)?')) downloadTagihanExcelRaw();
     return;
   }
@@ -739,13 +761,9 @@ async function downloadTagihanExcel(mode){
     const wb = tgBuildWorkbook(ExcelJS, data, today, mode==='print'?'print':'sheet');
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = tgNamaFileTagihan(data, filterKelas);
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+    tgSiapUnduh(blob, tgNamaFileTagihan(data, filterKelas));
   }catch(e){
-    console.error(e); alert('Gagal membuat Excel: '+e.message);
+    console.error(e); var _y=document.getElementById('tg-siap'); if(_y) _y.remove(); alert('Gagal membuat Excel: '+e.message);
   }
 }
 
@@ -14287,12 +14305,13 @@ body.pg-bt:not(.bt-sb-on) .kw-sidebar{display:none!important}body.pg-bt:not(.bt-
 <!-- ===================== VERSI APLIKASI ===================== -->
 <script>
 // Ubah setiap kali ada update: x.y.z  (z = perbaikan kecil, y = fitur baru, x = perubahan besar)
-window.APP_VERSION='3.60.1';
-window.APP_BUILD='2026-12-16';
-window.APP_NOTES='Perbaikan: kuitansi SPP lintas tahun (mis. November 2026 - Januari 2027) terbaca semua bulannya.';
-window.APP_WN={"v": "3.60.1", "new": [], "fixed": ["SPP receipts that cross the new year (e.g. 'SPP November 2026 - Januari 2027') were read as November only, so Tagihan showed December/January as unpaid. Now every month in the label counts as paid everywhere (Tagihan, Tunggakan, Rekord, details, paid/duplicate checks, arrears warning). Old receipts are not changed."]};
+window.APP_VERSION='3.60.2';
+window.APP_BUILD='2026-12-17';
+window.APP_NOTES='Perbaikan: unduh Tagihan Excel tidak lagi diblokir browser (tombol Unduh muncul setelah file siap).';
+window.APP_WN={"v": "3.60.2", "new": [], "fixed": ["Downloading Tagihan Excel could be blocked by Chrome (\u201cNeeds permission to download\u201d) because the file started downloading a few seconds after the click. Now the file is prepared first, then a \u201c\u2b07 Unduh Tagihan \u2026\u201d button appears; one click downloads it instantly. Applies to both Tagihan Excel buttons."]};
 // riwayat singkat (terbaru di atas) — tampil terlipat di halaman Admin
 window.APP_RIWAYAT=[
+  ['3.60.2','2026-12-17','Perbaikan: unduh Tagihan Excel diblokir Chrome → file disiapkan dulu, lalu tombol ⬇ Unduh (1 klik langsung)'],
   ['3.60.1','2026-12-17','Perbaikan: label SPP lintas tahun (November 2026 - Januari 2027) terbaca semua bulannya di Tagihan, Tunggakan, Rekord, rincian, cek lunas/dobel; kuitansi lama tidak diubah'],
   ['3.60.0','2026-12-17','📎 Bukti TF di form Kwitansi (opsional, otomatis ke Drive bila Transfer) & di detail kuitansi; baca AI satu per satu + jeda otomatis 60 dtk saat kuota penuh (maks 3×); kuitansi walau ada tunggakan dicatat di Log Aktivitas & Log Bug'],
   ['3.59.2','2026-12-17','Perbaikan: Ya di PERINGATAN TUNGGAKAN SPP (setelah pilih Kas/Transfer) kini benar-benar membuat kuitansi; popup dari tombol yang sudah hilang → confirm browser'],
